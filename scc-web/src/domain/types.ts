@@ -27,6 +27,8 @@ export interface Supplier {
   code: string;
   name: string;
   category: "食品经销" | "食品生产" | "百货" | "综合";
+  supplierRoles?: string[];
+  mainAccountOpened?: boolean;
   creditCode: string;
   legalPerson: string;
   phone: string;

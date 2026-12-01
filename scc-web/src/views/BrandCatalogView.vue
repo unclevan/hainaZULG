@@ -20,6 +20,7 @@ const rows = computed(() => store.data.brands.filter(brand =>
   [brand.name, brand.alias, store.brandName(brand.parentId)].some(name => name.toLowerCase().includes(keyword.value.trim().toLowerCase()))));
 const pending = computed(() => store.data.requests.filter(item => item.status === "pending").length);
 const activeBrands = computed(() => store.data.brands.filter(brand => brand.active));
+const childCount = (id: string) => store.data.brands.filter(item => item.parentId === id).length;
 
 function edit(brand?: Brand) {
   selectedId.value = brand?.id || "";
@@ -68,11 +69,12 @@ function reviewRequest() {
     <section class="surface brand-catalog">
       <el-tabs v-model="tab">
         <el-tab-pane label="品牌档案" name="catalog">
-          <div class="toolbar"><el-input v-model="keyword" clearable placeholder="搜索品牌、别名或上级品牌" style="max-width: 300px" /></div>
+          <div class="toolbar"><el-input v-model="keyword" clearable placeholder="搜索品牌、别名或上级品牌" style="width: 300px; max-width: 100%" /><el-button type="primary">查询</el-button><el-button @click="keyword = ''">重置</el-button><span class="toolbar-spacer" /><span class="muted">共 {{ rows.length }} 条品牌记录</span></div>
           <el-table :data="rows" row-key="id" empty-text="暂无匹配品牌">
             <el-table-column prop="name" label="品牌名称" min-width="170" />
             <el-table-column label="别名" min-width="150"><template #default="{ row }">{{ row.alias || "—" }}</template></el-table-column>
             <el-table-column label="上级品牌" min-width="150"><template #default="{ row }">{{ store.brandName(row.parentId) }}</template></el-table-column>
+            <el-table-column label="子品牌数" width="100" align="center"><template #default="{ row }">{{ childCount(row.id) }}</template></el-table-column>
             <el-table-column label="状态" width="120"><template #default="{ row }"><el-tag :type="row.active ? 'success' : 'info'" effect="light">{{ row.active ? "启用" : "停用" }}</el-tag></template></el-table-column>
             <el-table-column label="操作" width="100"><template #default="{ row }"><el-button link type="primary" @click="edit(row)">编辑</el-button></template></el-table-column>
           </el-table>
@@ -92,10 +94,10 @@ function reviewRequest() {
     </section>
     <el-dialog v-model="dialog" :title="selectedId ? '编辑品牌' : '新增品牌'" width="min(520px, 94vw)">
       <el-form label-position="top" @submit.prevent="save">
-        <el-form-item label="品牌名称" required><el-input v-model="form.name" maxlength="80" /></el-form-item>
-        <el-form-item label="别名"><el-input v-model="form.alias" maxlength="80" /></el-form-item>
+        <el-form-item label="品牌名称" required><el-input v-model="form.name" maxlength="100" /></el-form-item>
+        <el-form-item label="别名"><el-input v-model="form.alias" maxlength="100" /></el-form-item>
         <el-form-item label="上级品牌"><el-select v-model="form.parentId" clearable filterable placeholder="可选">
-          <el-option v-for="brand in store.data.brands.filter(item => item.id !== selectedId)" :key="brand.id" :label="brand.name" :value="brand.id" />
+          <el-option v-for="brand in activeBrands.filter(item => item.id !== selectedId)" :key="brand.id" :label="brand.name" :value="brand.id" />
         </el-select></el-form-item>
         <el-form-item label="启用状态"><el-switch v-model="form.active" /></el-form-item>
       </el-form>

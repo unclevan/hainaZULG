@@ -98,18 +98,20 @@ export const useBrandStore = defineStore("brands", () => {
     update(next => {
       const name = input.name.trim();
       if (!name) throw new Error("请填写品牌名称");
-      if (next.brands.some(brand => brand.id !== id && normalized(brand.name) === normalized(name))) {
-        throw new Error("已有同名品牌");
+      const alias = input.alias.trim();
+      if (next.brands.some(brand => brand.id !== id && [brand.name, brand.alias].some(value => normalized(value) === normalized(name) || (alias && normalized(value) === normalized(alias))))) {
+        throw new Error("品牌名称或别名已被使用");
       }
       let parentId = input.parentId;
       while (parentId) {
         if (parentId === id) throw new Error("上级品牌不能指向自身或下级品牌");
         const parent = next.brands.find(brand => brand.id === parentId);
         if (!parent) throw new Error("上级品牌不存在");
+        if (!parent.active) throw new Error("上级品牌必须为启用状态");
         parentId = parent.parentId;
       }
       const existing = next.brands.find(brand => brand.id === id);
-      const fields = { ...input, name, alias: input.alias.trim() };
+      const fields = { ...input, name, alias };
       if (existing) Object.assign(existing, fields);
       else next.brands.unshift({ ...fields, id: crypto.randomUUID() });
     });

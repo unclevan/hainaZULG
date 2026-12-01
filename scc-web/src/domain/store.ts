@@ -72,6 +72,14 @@ export const useDemoStore = defineStore("demo", () => {
     supplier.contacts.push({ ...contact, id: makeId("contact") });
     supplier.submissionStatus = "draft";
   }
+  function updateContact(id: string, contactId: string, changes: Omit<Contact, "id">) {
+    const supplier = getSupplier(id);
+    const contact = supplier?.contacts.find(item => item.id === contactId);
+    if (!supplier || !contact) return;
+    if (changes.primary) supplier.contacts.forEach(item => { item.primary = false; });
+    Object.assign(contact, changes);
+    supplier.submissionStatus = "draft";
+  }
   function removeContact(id: string, contactId: string) {
     const supplier = getSupplier(id);
     if (!supplier) return;
@@ -88,9 +96,9 @@ export const useDemoStore = defineStore("demo", () => {
     const valid = suppliers.value.map(item => item.code).filter(code => /^\d{7}$/.test(code) && code.endsWith("0") && code !== "9999999");
     return String(Math.max(0, ...valid.map(Number)) + 10).padStart(7, "0");
   }
-  function addSupplier(input: Pick<Supplier, "name" | "category" | "creditCode" | "phone">) {
+  function addSupplier(input: Pick<Supplier, "name" | "category" | "creditCode" | "phone"> & { supplierRoles?: string[] }) {
     const supplier: Supplier = {
-      id: makeId("supplier"), code: nextSupplierCode(), name: input.name, category: input.category,
+      id: makeId("supplier"), code: nextSupplierCode(), name: input.name, category: input.category, supplierRoles: input.supplierRoles || [], mainAccountOpened: false,
       creditCode: input.creditCode, legalPerson: "", phone: input.phone, email: "", postalCode: "",
       registeredAddress: "", businessAddress: "", bankName: "", bankAccount: "", status: "active",
       submissionStatus: "not_started", completion: 15, lastUpdated: today(), reviewNote: "", contacts: [], qualifications: []
@@ -105,8 +113,12 @@ export const useDemoStore = defineStore("demo", () => {
     const item = data.value.subAccounts.find(account => account.id === id);
     if (item) item.status = item.status === "active" ? "inactive" : "active";
   }
+  function openMainAccount(id: string) {
+    const supplier = getSupplier(id);
+    if (supplier) supplier.mainAccountOpened = true;
+  }
 
   return { data, role, activeSupplierId, suppliers, activeSupplier, pendingCount, expiringCount, setRole, reset,
-    getSupplier, updateSupplier, submitSupplier, reviewSupplier, addContact, removeContact, addQualification,
-    nextSupplierCode, addSupplier, addSubAccount, toggleSubAccount };
+    getSupplier, updateSupplier, submitSupplier, reviewSupplier, addContact, updateContact, removeContact, addQualification,
+    nextSupplierCode, addSupplier, addSubAccount, toggleSubAccount, openMainAccount };
 });

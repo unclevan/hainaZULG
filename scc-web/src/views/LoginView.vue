@@ -2,13 +2,14 @@
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
-import { ArrowRight, Lock, Message, User } from "@element-plus/icons-vue";
+import { Lock, User } from "@element-plus/icons-vue";
 import { useDemoStore } from "@/domain/store";
 import SiteCopyright from "@/shared/SiteCopyright.vue";
 import { useTabsStore } from "@/shared/tabs";
 import type { DemoRole } from "@/domain/types";
-import { isSupplierRole } from "@/shared/navigation";
 import { defaultRole, portal, portalName, portalRoles } from "@/shared/portal";
+import { verifyDemoPassword } from "@/domain/demoCredentials";
+const portalLogo = `${import.meta.env.BASE_URL}portal-${portal}.png`;
 
 const router = useRouter();
 const store = useDemoStore();
@@ -23,27 +24,12 @@ const accountForRole: Record<DemoRole, string> = {
 };
 const account = ref(accountForRole[defaultRole]);
 const password = ref("Haina2027");
-const smsCode = ref("");
-const codeSent = ref(false);
-const allOptions: { value: DemoRole; label: string; hint: string }[] = [
-  { value: "supplier", label: "供应商主账号", hint: "资料、订单与财务" },
-  { value: "supplier_finance", label: "供应商财务", hint: "财务子账号" },
-  { value: "reviewer", label: "采购审核", hint: "资料审核与证照" },
-  { value: "finance", label: "业主财务", hint: "对账与发票" },
-  { value: "admin", label: "业主管理", hint: "菜单与权限配置" }
-];
-const options = allOptions.filter(item => portalRoles.includes(item.value));
-function choose(value: DemoRole) {
-  role.value = value;
-  account.value = accountForRole[value];
-  password.value = "Haina2027";
-  smsCode.value = "";
-  codeSent.value = false;
-}
-function sendCode() { codeSent.value = true; ElMessage.success("验证码：123456"); }
-function enter() {
+const loginHint = portal === "psi" ? "Purchasing, Sales and Inventory Management" : "Supply Chain Collaboration";
+async function enter() {
   if (!account.value || !password.value) { ElMessage.warning("请填写账号和密码"); return; }
-  if (isSupplierRole(role.value) && codeSent.value && smsCode.value !== "123456") { ElMessage.warning("验证码不正确"); return; }
+  const matched = portalRoles.find(item => accountForRole[item] === account.value.trim());
+  if (matched) role.value = matched;
+  if (!matched || !await verifyDemoPassword(role.value, password.value)) { ElMessage.warning("账号或密码不正确"); return; }
   store.setRole(role.value);
   tabs.reset();
   router.push("/overview");
@@ -54,22 +40,16 @@ function enter() {
 <template>
   <div class="login-page">
     <div class="login-left">
-      <div class="login-brand"><span class="login-logo">海</span><span><strong>海纳</strong><small>智慧零售管理平台</small></span></div>
-      <div class="login-center">
-        <div class="login-copy"><div class="login-kicker">HAINA · {{ portal === 'psi' ? 'OPERATIONS' : 'SUPPLY CHAIN' }}</div><h1>{{ portal === 'psi' ? '让运营协同' : '让供应链协同' }}<br />更清晰、更从容。</h1><p>{{ portal === 'psi' ? '面向业主运营团队的统一工作空间。' : '面向供应商的业务协作门户。' }}<br />从企业资料更新开始，构建可靠的业务协作体验。</p></div>
-        <div class="login-illustration"><div class="orb orb-one"></div><div class="orb orb-two"></div><div class="flow-card card-one"><span>01</span><strong>资料更新</strong><small>企业信息 · 联系人 · 证照</small></div><div class="flow-line"></div><div class="flow-card card-two"><span>02</span><strong>采购审核</strong><small>差异比对 · 审核留痕</small></div><div class="flow-line"></div><div class="flow-card card-three"><span>03</span><strong>协同生效</strong><small>年度资料 · 持续维护</small></div></div>
-      </div>
+      <div class="login-center"><div class="login-brand"><img class="login-logo" :src="portalLogo" :alt="`${portalName}标志`" /><span><strong>海纳</strong><small>{{ portalName }}</small></span></div></div>
       <div class="login-foot"><SiteCopyright dark /></div>
     </div>
     <div class="login-right"><div class="login-panel">
-      <h2>欢迎使用海纳 {{ portalName }}</h2><p class="login-subtitle">{{ portal === 'psi' ? '业主管理、采购审核和财务人员从这里进入' : '供应商主账号与子账号从这里进入' }}</p>
-      <div class="role-tabs" :class="{ 'role-tabs-two': options.length === 2 }"><button v-for="item in options" :key="item.value" :class="{ selected: role === item.value }" @click="choose(item.value)"><strong>{{ item.label }}</strong><small>{{ item.hint }}</small></button></div>
-      <label class="login-label">{{ role === "supplier" ? "供应商编码" : role === "supplier_finance" ? "子账号手机号" : "账号" }}</label>
+      <h2>欢迎使用<br />{{ portal === 'psi' ? '海纳运营后台' : '海纳供应链协同平台' }}</h2><p class="login-subtitle">{{ loginHint }}</p>
+      <label class="login-label">{{ portal === 'psi' ? '账号' : '供应商编码 / 子账号手机号' }}</label>
       <el-input v-model="account" size="large" :prefix-icon="User" placeholder="请输入账号" />
       <label class="login-label">密码</label>
       <el-input v-model="password" size="large" :prefix-icon="Lock" type="password" show-password placeholder="请输入密码" @keyup.enter="enter" />
-      <template v-if="isSupplierRole(role)"><label class="login-label">短信验证</label><div class="sms-row"><el-input v-model="smsCode" size="large" :prefix-icon="Message" placeholder="请输入验证码" /><el-button size="large" @click="sendCode">获取验证码</el-button></div><p v-if="codeSent" class="sms-hint">验证码已显示在页面提示中。</p></template>
-      <el-button type="primary" size="large" class="login-submit" @click="enter">登录 <el-icon><ArrowRight /></el-icon></el-button>
+      <el-button type="primary" size="large" class="login-submit" @click="enter">登录</el-button>
     </div></div>
   </div>
 </template>
@@ -86,4 +66,15 @@ function enter() {
 .role-tabs.role-tabs-two { grid-template-columns: repeat(2, 1fr); }
 @media (max-width: 1180px) { .login-illustration { display: none; } }
 @media (max-width: 950px) { .login-page { grid-template-columns: 1fr; }.login-left { min-height: 320px; padding: 24px; }.login-center { padding: 32px 0; }.login-copy h1 { font-size: 30px; margin: 9px 0; }.login-copy p { font-size: 12px; }.login-illustration { display: none; }.login-right { padding: 35px 18px; } }
+.login-left { background: linear-gradient(160deg, #003F88 0%, #064779 58%, #285340 100%); }
+.login-left::after { display: none; }
+.login-center { padding: 24px 0; }
+.login-brand { gap: 20px; }
+.login-logo { width: 88px; height: 88px; flex: 0 0 88px; object-fit: contain; background: transparent; border-radius: 0; }
+.login-brand strong { font-size: 36px; }
+.login-brand small { color: #e3eef0; font-size: 18px; }
+.login-panel h2 { line-height: 1.35; color: #003F88; }
+.login-submit { min-height: 52px; }
+.login-panel .el-input__wrapper { min-height: 52px; }
+@media (max-width: 950px) { .login-left { min-height: 250px; }.login-logo { width: 68px; height: 68px; flex-basis: 68px; }.login-brand strong { font-size: 28px; }.login-brand small { font-size: 14px; } }
 </style>

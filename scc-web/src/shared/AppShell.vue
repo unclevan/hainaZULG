@@ -14,6 +14,7 @@ import { useAccessStore } from "@/shared/access";
 import { portal, portalName, roleBelongsToPortal } from "@/shared/portal";
 
 const store = useDemoStore();
+const portalLogo = `${import.meta.env.BASE_URL}portal-${portal}.png`;
 const route = useRoute();
 const router = useRouter();
 const appearance = useAppearanceStore();
@@ -64,8 +65,8 @@ function handleAccountCommand(command: DemoRole | "login") {
     <div v-if="mobileOpen" class="mobile-scrim" @click="mobileOpen = false"></div>
     <aside class="app-sidebar">
       <div class="brand" @click="router.push('/overview')">
-        <div v-if="appearance.settings.showLogo" class="brand-mark">海</div>
-        <div v-if="!collapsed" class="brand-copy"><strong>海纳</strong><span>智慧零售管理平台</span></div>
+        <img v-if="appearance.settings.showLogo" class="brand-mark portal-mark" :src="portalLogo" :alt="`${portalName}标志`" />
+        <div v-if="!collapsed" class="brand-copy"><strong>海纳</strong><span>{{ portalName }}</span></div>
       </div>
       <div v-if="!collapsed" class="sidebar-caption">{{ portal === 'psi' ? 'PURCHASING · SALES · INVENTORY' : 'SUPPLY CHAIN COLLABORATION' }}</div>
       <nav class="side-nav-scroll" aria-label="主导航">

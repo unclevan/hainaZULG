@@ -36,6 +36,18 @@ const rows = computed<TreeCategory[]>(() => {
 const counts = computed(() => Object.fromEntries(
   (Object.keys(categoryLevels) as CategoryLevel[]).map(item => [item, active.value.filter(row => row.level === item).length])
 ) as Record<CategoryLevel, number>);
+const expandedKeys = computed(() => keyword.value.trim() || level.value ? all.value.map(item => item.id) : all.value.filter(item => item.level === "lc").map(item => item.id));
+function resetQuery() { keyword.value = ""; level.value = ""; showDeleted.value = false; }
+async function toggleStatus(row: Category) {
+  if (!canEdit.value || row.deleted) return;
+  if (row.enabled) {
+    try { await ElMessageBox.confirm(`停用「${row.name}」后，该分类及其下级不能用于新业务选择。`, "停用分类", { type: "warning", confirmButtonText: "确认停用" }); }
+    catch { return; }
+  }
+  const next = !row.enabled;
+  try { store.save(row.id, { name: row.name, receiptName: row.receiptName, enabled: next }); ElMessage.success(next ? "分类已启用" : "分类已停用"); }
+  catch (error) { ElMessage.warning((error as Error).message); }
+}
 
 function openCreate(row?: Category) {
   if (!canEdit.value || row?.deleted || row?.level === "tc") return;
@@ -112,16 +124,16 @@ function restore(row: Category) {
           <el-option v-for="(label, item) in categoryLevels" :key="item" :label="label" :value="item" />
         </el-select>
         <el-checkbox v-if="canEdit && deletedCount" v-model="showDeleted">显示已删除（{{ deletedCount }}）</el-checkbox>
-        <span class="muted">在用 {{ active.length }} 条</span>
+        <el-button type="primary">查询</el-button><el-button @click="resetQuery">重置</el-button><span class="muted">在用 {{ active.length }} 条</span>
       </div>
-      <el-table :data="rows" row-key="id" :tree-props="{ children: 'children' }" empty-text="暂无匹配分类">
-        <el-table-column prop="name" label="分类名称" min-width="170" />
+      <el-table :data="rows" row-key="id" :expand-row-keys="expandedKeys" :tree-props="{ children: 'children' }" empty-text="暂无匹配分类">
+        <el-table-column label="分类名称" min-width="170"><template #default="{row}"><strong>{{ row.name }}</strong><el-tag v-if="row.deleted" type="danger" size="small" style="margin-left:8px">已删除</el-tag><el-tag v-else-if="!row.enabled" type="info" size="small" style="margin-left:8px">停用</el-tag></template></el-table-column>
         <el-table-column label="层级" width="86"><template #default="{ row }">{{ categoryLevels[row.level as CategoryLevel] }}</template></el-table-column>
         <el-table-column prop="code" label="原编码" width="105" />
         <el-table-column label="上级路径" min-width="210" show-overflow-tooltip><template #default="{ row }">{{ row.parentId ? store.path(row.parentId) : "—" }}</template></el-table-column>
         <el-table-column prop="receiptName" label="小票名称" min-width="125" />
         <el-table-column label="旧标记" width="90"><template #default="{ row }">{{ row.legacyFlag || "—" }}</template></el-table-column>
-        <el-table-column label="新业务可用" width="110"><template #default="{ row }"><el-tag :type="store.isSelectable(row.id) ? 'success' : 'info'">{{ row.deleted ? "已删除" : store.isSelectable(row.id) ? "可选" : "停用" }}</el-tag></template></el-table-column>
+        <el-table-column label="新业务可用" width="110"><template #default="{ row }"><el-switch :model-value="row.enabled && !row.deleted" :disabled="!canEdit || row.deleted" @change="toggleStatus(row)" /></template></el-table-column>
         <el-table-column v-if="canEdit" label="操作" width="220" fixed="right"><template #default="{ row }">
           <el-button v-if="row.deleted" link type="primary" @click="restore(row)">恢复</el-button>
           <template v-else>
