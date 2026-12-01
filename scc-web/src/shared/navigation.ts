@@ -10,6 +10,12 @@ export function roleCanOwnMenu(role: DemoRole, path: string) {
   if (path === "/brand-qualifications") return role === "supplier";
   if (path === "/brands") return role === "admin" || role === "reviewer";
   if (path === "/categories") return role === "admin" || role === "reviewer" || role === "finance";
+  if (path === "/products") return role === "admin" || role === "reviewer" || role === "finance";
+  if (path === "/catalog/products") return role === "supplier";
+  if (path === "/catalog/inventory" || path === "/catalog/sales") return role === "admin" || role === "reviewer" || role === "finance" || role === "supplier";
+  if (path === "/orders/suggestions") return role === "admin" || role === "reviewer";
+  if (path === "/orders/returns") return role === "admin" || role === "reviewer" || role === "finance" || role === "supplier";
+  if (path.startsWith("/inventory/transfers")) return role === "admin" || role === "reviewer";
   if (path === "/my/profile") return role === "supplier";
   if (path === "/accounts") return role === "admin" || role === "supplier";
   if (path === "/settings/roles" || path === "/settings/notices" || path === "/settings/announcements" || path === "/settings/home-popup") return role === "admin";
@@ -36,12 +42,19 @@ export const navigation: NavItem[] = [
   { title: "品牌资质", path: "/brand-qualifications", group: "供应商管理", icon: "Medal", description: "提交和维护本企业的品牌权属及供货授权", roles: ["supplier"], status: "ready" },
   { title: "品牌档案", path: "/brands", group: "商品管理", icon: "Collection", description: "维护品牌档案和处理新品牌申请", roles: ["admin", "reviewer"], status: "ready" },
   { title: "商品分类", path: "/categories", group: "商品管理", icon: "Goods", description: "查阅存量四级商品分类，供品牌资质引用", roles: ["admin", "reviewer", "finance"], status: "ready" },
-  { title: "商品资料查询", path: "/catalog/products", group: "资料查询", icon: "Goods", description: "查询本供应商商品和质检报告；商品主数据属于 PSI", roles: ["admin", "reviewer", "supplier"], status: "planned" },
-  { title: "供应商库存查询", path: "/catalog/inventory", group: "资料查询", icon: "Box", description: "查询本供应商相关库存；库存主数据属于 PSI", roles: ["admin", "reviewer", "supplier"], status: "planned" },
-  { title: "供应商销量查询", path: "/catalog/sales", group: "资料查询", icon: "TrendCharts", description: "查询授权范围内的本供应商商品销量；销售主数据属于 PSI", roles: ["admin", "reviewer", "supplier"], status: "planned" },
-  { title: "采购订单接收", path: "/orders/receipts", group: "订单管理", icon: "Tickets", description: "查看和确认采购订单；订单主数据属于 PSI", roles: ["admin", "reviewer", "supplier"], status: "ready" },
+  { title: "商品信息管理", path: "/products", group: "商品管理", icon: "Goods", description: "维护商品、品牌分类关联、供货关系和质检报告", roles: ["admin", "reviewer", "finance"], status: "ready" },
+  { title: "商品资料查询", path: "/catalog/products", group: "资料查询", icon: "Goods", description: "查看本企业供货商品并上传商品质检报告", roles: ["supplier"], status: "ready" },
+  { title: "供应商库存查询", path: "/catalog/inventory", group: "资料查询", icon: "Box", description: "PSI 查看全部并按供应商筛选；SCC 查看本企业关联商品库存", roles: ["admin", "reviewer", "finance", "supplier"], status: "ready" },
+  { title: "供应商销量查询", path: "/catalog/sales", group: "资料查询", icon: "TrendCharts", description: "PSI 查看全部并按供应商筛选；SCC 查看本企业关联商品销量", roles: ["admin", "reviewer", "finance", "supplier"], status: "ready" },
+  { title: "采购建议", path: "/orders/suggestions", group: "订单管理", icon: "Memo", description: "低库存与临期建议转采购订单", roles: ["admin", "reviewer"], status: "ready" },
+  { title: "采购订单", path: "/orders/receipts", group: "订单管理", icon: "Tickets", description: "PSI 创建审批并下发，SCC 接收本企业订单", roles: ["admin", "reviewer", "supplier"], status: "ready" },
   { title: "发货与收货", path: "/orders/delivery", group: "订单管理", icon: "Van", description: "发货通知、分批验收与收货确认协同", roles: ["admin", "reviewer", "supplier"], status: "ready" },
+  { title: "采购退货", path: "/orders/returns", group: "订单管理", icon: "Back", description: "PSI 退货审批出库，SCC 接收本企业退单", roles: ["admin", "reviewer", "finance", "supplier"], status: "ready" },
   { title: "订退单结算查询", path: "/orders/settlement", group: "订单管理", icon: "List", description: "追溯订单、发货、验收和对账关联", roles: ["admin", "reviewer", "finance", "supplier", "supplier_finance"], status: "ready" },
+  { title: "调拨单管理", path: "/inventory/transfers", group: "库存管理", icon: "Switch", description: "创建调拨申请、按跨店规则审批并跟踪全流程", roles: ["admin", "reviewer"], status: "ready" },
+  { title: "调拨出库", path: "/inventory/transfers/outbound", group: "库存管理", icon: "Upload", description: "源仓确认批次出库并形成在途库存", roles: ["admin", "reviewer"], status: "ready" },
+  { title: "调拨收货", path: "/inventory/transfers/inbound", group: "库存管理", icon: "Download", description: "目标仓登记实收、差异与处理结论", roles: ["admin", "reviewer"], status: "ready" },
+  { title: "调拨库存流水", path: "/inventory/transfers/ledger", group: "库存管理", icon: "DataLine", description: "按仓库商品和调拨单追溯出入库流水", roles: ["admin", "reviewer"], status: "ready" },
   { title: "对账单查询", path: "/finance/statements", group: "财务管理", icon: "DocumentCopy", description: "查询对账单及关联单据，供应商确认差异", roles: ["admin", "reviewer", "finance", "supplier", "supplier_finance"], status: "ready" },
   { title: "发票及付款查询", path: "/finance/invoices-payments", group: "财务管理", icon: "Money", description: "查看收票与付款状态", roles: ["admin", "finance", "supplier", "supplier_finance"], status: "planned" },
   { title: "发票录入", path: "/finance/invoice-entry", group: "财务管理", icon: "EditPen", description: "对账单确认后登记供应商发票信息", roles: ["admin", "finance", "supplier", "supplier_finance"], status: "planned" },
@@ -58,5 +71,5 @@ export const navigation: NavItem[] = [
   { title: "修改密码", path: "/settings/password", group: "系统设置", icon: "Key", description: "账号安全设置", roles: ["admin", "reviewer", "finance", "supplier", "supplier_finance"], status: "ready" }
 ];
 
-export const navigationGroups = ["工作台", "供应商管理", "商品管理", "资料查询", "订单管理", "财务管理", "同力商贸历史数据", "系统设置"];
+export const navigationGroups = ["工作台", "供应商管理", "商品管理", "资料查询", "订单管理", "库存管理", "财务管理", "同力商贸历史数据", "系统设置"];
 export const menuForPath = (path: string) => navigation.find(item => item.path === path);

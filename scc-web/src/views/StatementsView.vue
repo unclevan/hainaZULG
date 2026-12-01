@@ -38,7 +38,7 @@ const amount = (item: Statement) => item.receiptAmount - item.returnAmount;
 
 <template>
   <div>
-    <PageHeading eyebrow="财务管理" title="对账单查询" description="PSI 汇总已验收单据，供应商确认金额或提交差异；确认后进入财务结算。">
+    <PageHeading eyebrow="财务管理" title="对账单查询" description="PSI 汇总验收与退货单据；供应商确认金额或提交差异。">
       <el-button v-if="canCreate" type="primary" @click="createOpen = true">生成对账单</el-button>
     </PageHeading>
     <section class="surface">
@@ -69,6 +69,8 @@ const amount = (item: Statement) => item.receiptAmount - item.returnAmount;
           <el-table-column prop="id" label="验收单号" min-width="150" /><el-table-column prop="orderId" label="采购订单" min-width="150" /><el-table-column prop="receivedAt" label="验收日期" width="120" />
           <el-table-column label="实收数量" width="100"><template #default="{row}">{{ row.quantities.reduce((a: number,b: number) => a+b,0) }}</template></el-table-column>
         </el-table>
+        <h3 class="section-title" style="margin-top:25px">关联采购退货单</h3>
+        <el-table :data="flow.returns.filter(item => current?.returnIds?.includes(item.id))" empty-text="本期无已入账退货" border><el-table-column prop="id" label="退货单号" min-width="150" /><el-table-column prop="orderId" label="原采购订单" min-width="150" /><el-table-column prop="outboundAt" label="出库日期" width="120" /><el-table-column label="退货金额" width="120"><template #default="{row}">¥{{ flow.returnAmount(row).toFixed(2) }}</template></el-table-column></el-table>
         <div v-if="supplierSide && current.supplierId === demo.activeSupplierId && current.status === '待确认'" style="margin-top:24px">
           <el-input v-model="note" type="textarea" :rows="3" placeholder="如有差异，请填写单据和差异原因" maxlength="300" show-word-limit />
           <div style="display:flex;gap:10px;margin-top:14px"><el-button type="primary" @click="review(true)">确认对账</el-button><el-button @click="review(false)">提交差异</el-button></div>

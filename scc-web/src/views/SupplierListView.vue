@@ -12,7 +12,7 @@ import type { Supplier } from "@/domain/types";
 const store = useDemoStore();
 const router = useRouter();
 const keyword = ref("");
-const filterStatus = ref("");
+const filterStatus = ref<string[]>([]);
 const currentPage = ref(1);
 const dialogOpen = ref(false);
 const createForm = reactive({ name: "", category: "食品经销" as Supplier["category"], supplierRoles: [] as string[], creditCode: "", phone: "" });
@@ -21,7 +21,7 @@ const qualificationRisk = (supplier: Supplier) => supplier.qualifications.some(i
 const roleNames = (supplier: Supplier) => supplier.supplierRoles?.length ? supplier.supplierRoles : [supplier.category === "百货" ? "百货供应商" : "食品供应商"];
 const filtered = computed(() => store.suppliers.filter(s => {
   const matchesText = !keyword.value || `${s.name}${s.code}${s.creditCode}`.toLowerCase().includes(keyword.value.toLowerCase());
-  return matchesText && (!filterStatus.value || s.submissionStatus === filterStatus.value);
+  return matchesText && (!filterStatus.value.length || filterStatus.value.includes(s.submissionStatus));
 }));
 const paged = computed(() => filtered.value.slice((currentPage.value - 1) * 10, currentPage.value * 10));
 watch([keyword, filterStatus], () => { currentPage.value = 1; });
@@ -64,7 +64,7 @@ function exportDemo() {
   </PageHeading>
   <div class="list-insights"><div class="insight"><span>资料年度</span><strong>2027</strong><small>当前统计的年度资料</small></div><div class="insight"><span>供应商总数</span><strong>{{ store.suppliers.length }}</strong><small>家供应商</small></div><div class="insight"><span>已提交</span><strong>{{ store.suppliers.filter(s => s.submissionStatus === 'pending' || s.submissionStatus === 'approved').length }}</strong><small>含待审核与已通过</small></div><div class="insight"><span>待补正</span><strong>{{ store.suppliers.filter(s => s.submissionStatus === 'returned').length }}</strong><small>需供应商重新提交</small></div></div>
   <section class="surface"><div class="surface-header"><div><h2>供应商列表</h2><p>按编码、名称或年度状态查找供应商</p></div><span class="muted small-text">共 {{ filtered.length }} 条</span></div>
-    <div class="toolbar"><el-input v-model="keyword" :prefix-icon="Search" clearable placeholder="搜索名称、编码或统一社会信用代码" style="width: 300px" /><el-select v-model="filterStatus" placeholder="年度更新状态" clearable style="width: 156px"><el-option label="未开始" value="not_started" /><el-option label="草稿中" value="draft" /><el-option label="待审核" value="pending" /><el-option label="待补正" value="returned" /><el-option label="已通过" value="approved" /></el-select><div class="toolbar-spacer"></div><el-button text @click="keyword = ''; filterStatus = ''">清空筛选</el-button></div>
+    <div class="toolbar"><el-input v-model="keyword" :prefix-icon="Search" clearable placeholder="搜索名称、编码或统一社会信用代码" style="width: 300px" /><el-select v-model="filterStatus" multiple collapse-tags collapse-tags-tooltip placeholder="年度更新状态" clearable style="width: 185px"><el-option label="未开始" value="not_started" /><el-option label="草稿中" value="draft" /><el-option label="待审核" value="pending" /><el-option label="待补正" value="returned" /><el-option label="已通过" value="approved" /></el-select><div class="toolbar-spacer"></div><el-button text @click="keyword = ''; filterStatus = []">清空筛选</el-button></div>
     <div class="table-wrap"><el-table :data="paged" row-key="id" style="width: 100%" empty-text="没有符合条件的供应商">
       <el-table-column prop="code" label="供应商编码" width="130"><template #default="{ row }"><span class="code-text">{{ row.code }}</span></template></el-table-column>
       <el-table-column label="供应商名称" min-width="210"><template #default="{ row }"><el-link type="primary" :underline="false" @click="router.push(`/suppliers/${row.id}`)">{{ row.name }}</el-link></template></el-table-column>

@@ -11,7 +11,7 @@ const demo = useDemoStore();
 const store = useBrandStore();
 const categoryStore = useCategoryStore();
 const keyword = ref("");
-const filter = ref(props.mode === "review" ? "pending" : "");
+const filter = ref<string[]>(props.mode === "review" ? ["pending"] : []);
 const open = ref(false);
 const saving = ref(false);
 const source = ref<BrandQualification>();
@@ -46,8 +46,8 @@ const scopeSummary = (item: BrandQualification) => item.scopeItems.length
   : scopeLabel[item.scope];
 const rows = computed(() => store.data.qualifications.filter(item => {
   if (props.supplierId && item.supplierId !== props.supplierId) return false;
-  if (filter.value && item.status !== filter.value) return false;
-  if (filter.value === "returned" && store.qualificationState(item).label === "已补正") return false;
+  if (filter.value.length && !filter.value.includes(item.status)) return false;
+  if (item.status === "returned" && filter.value.includes("returned") && store.qualificationState(item).label === "已补正") return false;
   const text = keyword.value.trim().toLowerCase();
   return !text || [store.brandName(item.brandId), demo.getSupplier(item.supplierId)?.name || ""].some(value => value.toLowerCase().includes(text));
 }));
@@ -172,7 +172,7 @@ async function download(item: Evidence) {
       </div>
       <div v-if="mode !== 'profile'" class="toolbar brand-toolbar">
         <el-input v-model="keyword" clearable :placeholder="mode === 'review' ? '搜索品牌或供应商' : '搜索品牌'" style="max-width: 260px" />
-        <el-select v-model="filter" clearable placeholder="全部审核状态" style="max-width: 170px">
+        <el-select v-model="filter" multiple collapse-tags collapse-tags-tooltip clearable placeholder="全部审核状态" style="width: 190px; max-width: 100%">
           <el-option label="待审核" value="pending" /><el-option label="待补正" value="returned" /><el-option label="已通过" value="approved" />
         </el-select>
       </div>

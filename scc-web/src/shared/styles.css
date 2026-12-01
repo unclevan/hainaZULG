@@ -83,6 +83,13 @@ a { color: inherit; text-decoration: none; }
 .status-blue { color: #2879ca; background: #eaf4ff; }.status-green { color: #2b9866; background: #eaf8f0; }.status-amber { color: #b88121; background: #fff5e3; }.status-red { color: #ce6570; background: #fff0f1; }.status-neutral { color: #78889b; background: #f1f4f7; }
 .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 18px 22px; border-bottom: 1px solid #edf0f4; }
 .toolbar-spacer { flex: 1; }
+/* Query controls share one visual baseline across PSI and SCC, including range pickers and grouped buttons. */
+.toolbar { --query-control-height: 48px; }
+.toolbar .el-input, .toolbar .el-select, .toolbar .el-cascader, .toolbar .el-date-editor, .toolbar .el-input-number, .toolbar .el-button-group { height: var(--query-control-height); min-height: var(--query-control-height); }
+.toolbar .el-input__wrapper, .toolbar .el-select__wrapper, .toolbar .el-range-editor.el-input__wrapper, .toolbar .el-cascader .el-input__wrapper, .toolbar .el-input-number .el-input__wrapper { height: var(--query-control-height); min-height: var(--query-control-height); max-height: var(--query-control-height); }
+.toolbar .el-select__wrapper { overflow: hidden; }
+.toolbar .el-button, .toolbar .el-button.is-link, .toolbar .el-button-group > .el-button { height: var(--query-control-height); min-height: var(--query-control-height); }
+.toolbar .el-checkbox { min-height: var(--query-control-height); display: inline-flex; align-items: center; }
 .table-wrap { padding: 0 8px 9px; }.table-wrap .el-table { --el-table-border-color: #eef1f5; --el-table-header-bg-color: #f9fafc; }
 .table-wrap .el-table th.el-table__cell { color: #77879b; font-size: 11px; font-weight: 600; height: 46px; }.table-wrap .el-table td.el-table__cell { height: 58px; }
 .table-footer { display: flex; justify-content: space-between; align-items: center; padding: 15px 22px 20px; color: #9aa7b8; font-size: 12px; }
