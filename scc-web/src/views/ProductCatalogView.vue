@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { UploadFile } from "element-plus";
 import PageHeading from "@/shared/PageHeading.vue";
+import ProductRequestsPanel from "@/shared/ProductRequestsPanel.vue";
+import ProductImagesField from "@/shared/ProductImagesField.vue";
+import { clearDraft, readDraft, writeDraft } from "@/domain/drafts";
 import { useDemoStore } from "@/domain/store";
 import { useBrandStore } from "@/domain/brands";
 import { useCategoryStore } from "@/domain/categories";
@@ -27,6 +30,9 @@ const detailTab = ref("base");
 const editOpen = ref(false);
 const editForm = ref<Product>();
 const barcodeText = ref("");
+const editingId = ref("");
+const productDraftKey = () => `haina-draft-psi-product-${editingId.value || "new"}`;
+let resettingProductDraft = false;
 const offerOpen = ref(false);
 const offerForm = ref<SupplierOffer[]>([]);
 const reportOpen = ref(false);
@@ -40,6 +46,7 @@ const allCategories = computed(() => categories.categories());
 const leafCategories = computed(() => allCategories.value.filter(row => row.level === "tc"));
 const brandOptions = computed(() => brands.data.brands.filter(row => row.active));
 const selectedCurrent = computed(() => catalog.products.find(row => row.id === selected.value?.id));
+const familySkus = computed(() => selectedCurrent.value ? catalog.products.filter(row => (row.spuId || row.id) === (selectedCurrent.value!.spuId || selectedCurrent.value!.id) && (!isScc || row.offers.some(offer => offer.supplierId === demo.activeSupplierId))) : []);
 const supplierName = (id: string) => demo.getSupplier(id)?.name || "未关联供应商";
 const brandName = (row: Product) => row.brandId ? brands.brandName(row.brandId) : row.legacyBrand ? `${row.legacyBrand}（待映射）` : "待关联品牌";
 const categoryName = (row: Product) => categories.path(row.categoryId) || "待关联分类";
@@ -64,15 +71,34 @@ const categoryOptions = computed(() => allCategories.value.map(row => ({ label: 
 const reportRows = computed(() => [...(selectedCurrent.value?.reports || [])].filter(row => !isScc || row.supplierId === demo.activeSupplierId).sort((a, b) => reportSort.value === "new" ? b.uploadedAt.localeCompare(a.uploadedAt) : a.validUntil.localeCompare(b.validUntil)));
 function resetFilters() { keyword.value = ""; supplierId.value = isScc ? demo.activeSupplierId : ""; status.value = []; brandId.value = ""; categoryId.value = ""; page.value = 1; }
 function openDetail(row: Product, tab = "base") { selected.value = row; detailTab.value = tab; detailOpen.value = true; }
-function newProduct(): Product { return { id: crypto.randomUUID(), code: "", name: "", receiptName: "", specification: "", unit: "", origin: "", taxRate: 13, brandId: "", legacyBrand: "", categoryId: "", barcodes: [], status: "新商品", purchaseEnabled: true, saleEnabled: true, offers: [], reports: [], updatedAt: "" }; }
-function edit(row?: Product) { editForm.value = row ? structuredClone(row) : newProduct(); barcodeText.value = editForm.value.barcodes.join("\n"); editOpen.value = true; }
+function newProduct(): Product { return { id: crypto.randomUUID(), code: "", name: "", receiptName: "", specification: "", unit: "", origin: "", taxRate: 13, brandId: "", legacyBrand: "", categoryId: "", barcodes: [], images: [], status: "新商品", purchaseEnabled: true, saleEnabled: true, offers: [], reports: [], updatedAt: "", packageBaseCode: "", unitsPerPackage: 1 }; }
+function edit(row?: Product) {
+  editingId.value = row?.id || "";
+  const draft = readDraft<{ form: Product; barcodeText: string }>(productDraftKey());
+  editForm.value = draft?.form ? structuredClone(draft.form) : row ? structuredClone(row) : newProduct();
+  editForm.value.images ||= [];
+  barcodeText.value = draft?.barcodeText ?? editForm.value.barcodes.join("\n");
+  editOpen.value = true;
+}
+function clearProductDraft() {
+  clearDraft(productDraftKey());
+  resettingProductDraft = true;
+  const row = catalog.products.find(item => item.id === editingId.value);
+  editForm.value = row ? structuredClone(row) : newProduct();
+  barcodeText.value = editForm.value.barcodes.join("\n");
+  resettingProductDraft = false;
+}
+watch([editForm, barcodeText], () => {
+  if (editOpen.value && !resettingProductDraft && editForm.value) writeDraft(productDraftKey(), { form: editForm.value, barcodeText: barcodeText.value });
+}, { deep: true, flush: "sync" });
+function selectPackageBase(code: string) { if (!editForm.value) return; editForm.value.unitsPerPackage = code ? 2 : 1; const base = catalog.products.find(row => row.code === code); if (base) { editForm.value.brandId = base.brandId; editForm.value.categoryId = base.categoryId; } }
 function saveProduct() {
   if (!editForm.value) return;
   try {
     if (!brands.data.brands.some(item => item.id === editForm.value!.brandId && item.active)) throw new Error("请选择已启用的品牌档案");
     if (!categories.isSelectable(editForm.value.categoryId)) throw new Error("请选择已启用的商品分类");
     editForm.value.barcodes = barcodeText.value.split(/[\s,，;；]+/).filter(Boolean);
-    catalog.save(editForm.value); editOpen.value = false; ElMessage.success("商品档案已保存");
+    catalog.save(editForm.value); editOpen.value = false; clearDraft(productDraftKey()); ElMessage.success("商品档案已保存");
   } catch (error) { ElMessage.warning((error as Error).message); }
 }
 function openOffers(row: Product) { selected.value = row; offerForm.value = structuredClone(row.offers); offerOpen.value = true; }
@@ -107,9 +133,10 @@ async function removeOffer(index: number) { try { await ElMessageBox.confirm("�
 
 <template>
   <div>
-    <PageHeading :eyebrow="isScc ? '资料查询 / PRODUCT CATALOG' : '商品管理 / PRODUCT CATALOG'" :title="isScc ? '商品资料查询' : '商品信息管理'" :description="isScc ? '查询本企业供货商品和质检报告。' : '以商品档案为中心，关联品牌、四级分类、供应商供货与质检报告。'">
+    <PageHeading :eyebrow="isScc ? '资料查询 / PRODUCT CATALOG' : '商品管理 / PRODUCT CATALOG'" :title="isScc ? '商品资料查询' : '商品信息管理'" :description="isScc ? '查询本企业供货商品、申请新增商品并上传质检报告。' : '维护商品主档、供货关系，并审核供应商提交的商品申请。'">
       <el-button v-if="!isScc" type="primary" @click="edit()">新增商品</el-button>
     </PageHeading>
+    <ProductRequestsPanel :mode="isScc ? 'supplier' : 'review'" />
     <div class="surface">
       <div class="toolbar product-toolbar">
         <el-select v-model="supplierId" :clearable="!isScc" :disabled="isScc" filterable placeholder="全部供应商" @change="page = 1"><el-option v-for="item in demo.suppliers" :key="item.id" :label="item.name" :value="item.id" /></el-select>
@@ -142,31 +169,36 @@ async function removeOffer(index: number) { try { await ElMessageBox.confirm("�
     <el-drawer v-model="detailOpen" :title="selectedCurrent?.name || '商品详情'" size="min(760px, 100vw)">
       <template v-if="selectedCurrent"><div class="detail-head"><span class="code-text">{{ selectedCurrent.code }}</span><el-tag :type="statusType(selectedCurrent.status)">{{ selectedCurrent.status }}</el-tag><span class="toolbar-spacer" /><el-button v-if="!isScc" type="primary" plain @click="edit(selectedCurrent)">编辑商品</el-button></div>
         <el-tabs v-model="detailTab">
-          <el-tab-pane label="基础信息" name="base"><el-descriptions :column="2" border><el-descriptions-item label="商品名称">{{ selectedCurrent.name }}</el-descriptions-item><el-descriptions-item label="票据名称">{{ selectedCurrent.receiptName || '—' }}</el-descriptions-item><el-descriptions-item label="品牌">{{ brandName(selectedCurrent) }}</el-descriptions-item><el-descriptions-item label="分类">{{ categoryName(selectedCurrent) }}</el-descriptions-item><el-descriptions-item label="规格">{{ selectedCurrent.specification || '—' }}</el-descriptions-item><el-descriptions-item label="最小单位">{{ selectedCurrent.unit }}</el-descriptions-item><el-descriptions-item label="产地">{{ selectedCurrent.origin || '—' }}</el-descriptions-item><el-descriptions-item label="进项税率">{{ selectedCurrent.taxRate.toFixed(2) }}%</el-descriptions-item><el-descriptions-item label="允许订货">{{ selectedCurrent.purchaseEnabled ? '是' : '否' }}</el-descriptions-item><el-descriptions-item label="允许销售">{{ selectedCurrent.saleEnabled ? '是' : '否' }}</el-descriptions-item></el-descriptions></el-tab-pane>
-          <el-tab-pane label="商品条码" name="barcode"><el-table :data="selectedCurrent.barcodes.map((code, index) => ({ code, kind: index === 0 ? '主条码' : '辅助条码' }))"><el-table-column prop="code" label="条码" /><el-table-column prop="kind" label="类型" /></el-table><el-empty v-if="!selectedCurrent.barcodes.length" description="尚未添加条码" /></el-tab-pane>
+          <el-tab-pane label="基础信息" name="base"><el-descriptions :column="2" border><el-descriptions-item label="商品名称">{{ selectedCurrent.name }}</el-descriptions-item><el-descriptions-item label="票据名称">{{ selectedCurrent.receiptName || '—' }}</el-descriptions-item><el-descriptions-item label="品牌">{{ brandName(selectedCurrent) }}</el-descriptions-item><el-descriptions-item label="分类">{{ categoryName(selectedCurrent) }}</el-descriptions-item><el-descriptions-item label="规格">{{ selectedCurrent.specification || '—' }}</el-descriptions-item><el-descriptions-item label="销售单位">{{ selectedCurrent.unit }}</el-descriptions-item><el-descriptions-item label="包装关系" :span="2">{{ selectedCurrent.packageBaseCode ? `1 ${selectedCurrent.unit} = ${selectedCurrent.unitsPerPackage} ${catalog.products.find(item => item.code === selectedCurrent?.packageBaseCode)?.unit || '单件'}（基础 SKU ${selectedCurrent.packageBaseCode}）` : '基础销售 SKU' }}</el-descriptions-item><el-descriptions-item label="产地">{{ selectedCurrent.origin || '—' }}</el-descriptions-item><el-descriptions-item label="进项税率">{{ selectedCurrent.taxRate.toFixed(2) }}%</el-descriptions-item><el-descriptions-item label="允许订货">{{ selectedCurrent.purchaseEnabled ? '是' : '否' }}</el-descriptions-item><el-descriptions-item label="允许销售">{{ selectedCurrent.saleEnabled ? '是' : '否' }}</el-descriptions-item></el-descriptions></el-tab-pane>
+          <el-tab-pane :label="`商品图片 (${selectedCurrent.images.length})`" name="images"><div v-if="selectedCurrent.images.length" class="product-gallery"><div v-for="(item, index) in selectedCurrent.images" :key="item.id" class="gallery-item"><el-image :src="item.dataUrl" :preview-src-list="selectedCurrent.images.map(image => image.dataUrl)" :initial-index="index" fit="cover" /><span v-if="index === 0" class="gallery-main">主图</span></div></div><el-empty v-else description="尚未上传商品图片" /></el-tab-pane><el-tab-pane label="商品条码" name="barcode"><el-table :data="selectedCurrent.barcodes.map((code, index) => ({ code, kind: index === 0 ? '主条码' : '辅助条码' }))"><el-table-column prop="code" label="条码" /><el-table-column prop="kind" label="类型" /></el-table><el-empty v-if="!selectedCurrent.barcodes.length" description="尚未添加条码" /></el-tab-pane>
+          <el-tab-pane :label="`包装规格 (${familySkus.length})`" name="package"><div class="info-note" style="margin-bottom:12px">同一 SPU 下，盒、箱等不同可售包装各自建 SKU、条码、售价和库存。拆箱须走库存转换单。</div><el-table :data="familySkus"><el-table-column prop="code" label="商品编码" width="130" /><el-table-column prop="name" label="商品名称" min-width="170" /><el-table-column label="主条码" width="145"><template #default="{ row }">{{ row.barcodes[0] || '—' }}</template></el-table-column><el-table-column prop="unit" label="销售单位" width="90" /><el-table-column label="与单件换算" width="145"><template #default="{ row }">{{ row.packageBaseCode ? `1 ${row.unit} = ${row.unitsPerPackage} ${catalog.products.find(item => item.code === row.packageBaseCode)?.unit || '单件'}` : '基础销售 SKU' }}</template></el-table-column></el-table></el-tab-pane>
           <el-tab-pane :label="`供应商供货 (${isScc ? selectedCurrent.offers.filter(item => item.supplierId === demo.activeSupplierId).length : selectedCurrent.offers.length})`" name="offers"><div v-if="!isScc" class="tab-actions"><el-button type="primary" @click="openOffers(selectedCurrent)">管理供货关系</el-button></div><el-table :data="isScc ? selectedCurrent.offers.filter(item => item.supplierId === demo.activeSupplierId) : selectedCurrent.offers"><el-table-column label="供应商" min-width="190"><template #default="{ row }">{{ supplierName(row.supplierId) }}</template></el-table-column><el-table-column prop="supplierCode" label="供应商商品编码" min-width="140" /><el-table-column label="供货价" width="110"><template #default="{ row }">¥{{ row.price.toFixed(4) }}</template></el-table-column><el-table-column label="订货单位" width="100"><template #default="{ row }">{{ row.orderUnit }} × {{ row.unitsPerOrder }}</template></el-table-column><el-table-column prop="minOrder" label="起订量" width="80" /><el-table-column prop="deliveryDays" label="配送天数" width="90" /></el-table></el-tab-pane>
           <el-tab-pane :label="`质检报告 (${reportRows.length})`" name="reports"><div class="tab-actions"><el-button type="success" @click="openReports(selectedCurrent)">上传质检报告</el-button></div><el-table :data="reportRows"><el-table-column prop="number" label="报告编号" /><el-table-column label="供应商"><template #default="{ row }">{{ supplierName(row.supplierId) }}</template></el-table-column><el-table-column prop="validUntil" label="有效期" /><el-table-column prop="uploadedAt" label="上传时间" /></el-table></el-tab-pane>
         </el-tabs>
       </template>
     </el-drawer>
 
-    <el-dialog v-model="editOpen" :title="editForm?.code ? '编辑商品' : '新增商品'" width="min(760px, 96vw)" :close-on-click-modal="false">
+    <el-drawer v-model="editOpen" :title="editingId ? '编辑商品' : '新增商品'" size="min(760px, 100vw)">
+      <div class="info-note" style="margin-bottom:16px">填写内容自动保存为本地草稿；关闭或刷新后可继续。点击“清空草稿”可恢复初始内容。</div>
       <el-form v-if="editForm" label-width="110px"><div class="form-grid">
         <el-form-item label="商品编码" required><el-input v-model="editForm.code" maxlength="13" placeholder="10—13 位数字" /></el-form-item>
         <el-form-item label="商品名称" required><el-input v-model="editForm.name" maxlength="100" /></el-form-item>
         <el-form-item label="票据名称"><el-input v-model="editForm.receiptName" maxlength="80" /></el-form-item>
-        <el-form-item label="规格"><el-input v-model="editForm.specification" placeholder="如 200g" /></el-form-item>
+        <el-form-item label="规格"><el-input v-model="editForm.specification" placeholder="如 120g 、250ml×12盒" /></el-form-item>
         <el-form-item label="品牌档案" required><el-select v-model="editForm.brandId" filterable placeholder="选择已启用品牌" style="width:100%"><el-option v-for="item in brandOptions" :key="item.id" :label="item.name" :value="item.id" /></el-select><small v-if="editForm.legacyBrand && !editForm.brandId" class="muted">旧品牌：{{ editForm.legacyBrand }}，请先在品牌档案建立或匹配。</small></el-form-item>
         <el-form-item label="商品分类" required><el-select v-model="editForm.categoryId" filterable placeholder="选择四级分类" style="width:100%"><el-option v-for="item in categoryOptions.filter(option => leafCategories.some(category => category.id === option.value))" :key="item.value" :label="item.label" :value="item.value" :disabled="item.disabled" /></el-select></el-form-item>
-        <el-form-item label="最小单位" required><el-input v-model="editForm.unit" placeholder="袋、瓶、个等" /></el-form-item>
+        <el-form-item label="销售单位" required><el-input v-model="editForm.unit" placeholder="盒、箱、袋等" /></el-form-item>
+        <el-form-item label="包装规格关系"><el-select v-model="editForm.packageBaseCode" clearable filterable placeholder="基础销售 SKU；如为整箱，请选择单件 SKU" style="width:100%" @change="selectPackageBase"><el-option v-for="item in catalog.products.filter(item => item.id !== editForm?.id && !item.packageBaseCode)" :key="item.id" :label="`${item.code} · ${item.name}（${item.unit}）`" :value="item.code" /></el-select></el-form-item>
+        <el-form-item v-if="editForm.packageBaseCode" label="每包装包含单件数" required><el-input-number v-model="editForm.unitsPerPackage" :min="2" :precision="0" style="width:100%" /></el-form-item>
         <el-form-item label="产地"><el-input v-model="editForm.origin" /></el-form-item>
         <el-form-item label="进项税率"><el-input-number v-model="editForm.taxRate" :min="0" :max="100" :precision="2" style="width:100%" /></el-form-item>
         <el-form-item label="商品状态"><el-select v-model="editForm.status" style="width:100%"><el-option v-for="item in productStatuses" :key="item" :label="item" :value="item" /></el-select></el-form-item>
         <el-form-item label="允许订货"><el-switch v-model="editForm.purchaseEnabled" /></el-form-item><el-form-item label="允许销售"><el-switch v-model="editForm.saleEnabled" /></el-form-item>
         <el-form-item label="条码" class="span-two"><el-input v-model="barcodeText" type="textarea" :rows="3" placeholder="每行一个条码；第一行作为主条码" /></el-form-item>
+        <el-form-item label="商品图片" class="span-two"><ProductImagesField v-model="editForm.images" /></el-form-item>
       </div></el-form>
-      <template #footer><el-button @click="editOpen = false">取消</el-button><el-button type="primary" @click="saveProduct">保存商品</el-button></template>
-    </el-dialog>
+      <template #footer><div class="draft-drawer-footer"><el-button @click="clearProductDraft">清空草稿</el-button><el-button type="primary" @click="saveProduct">保存商品</el-button></div></template>
+    </el-drawer>
 
     <el-dialog v-model="offerOpen" :title="`供货关系 · ${selected?.name || ''}`" width="min(960px, 98vw)" :close-on-click-modal="false">
       <div class="tab-actions"><el-button type="primary" @click="addOffer">添加供应商</el-button></div>
@@ -186,6 +218,7 @@ async function removeOffer(index: number) { try { await ElMessageBox.confirm("�
 </template>
 
 <style scoped>
+.product-gallery{display:flex;flex-wrap:wrap;gap:12px}.gallery-item{position:relative;width:132px;height:132px}.gallery-item :deep(.el-image){width:100%;height:100%;border:1px solid #e1e7ed;border-radius:6px}.gallery-main{position:absolute;top:6px;left:6px;padding:2px 7px;border-radius:3px;background:#009b8e;color:#fff;font-size:11px}
 .product-toolbar .el-select { width: 165px; }.product-toolbar .el-input { width: 205px; }.catalog-note { padding: 9px 22px; color: #708399; background: #f7f9fc; font-size: 12px; border-bottom: 1px solid #edf0f4; }.detail-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }.tab-actions { display:flex; justify-content:flex-end; margin: 0 0 12px; }.offer-card { display:flex; align-items:center; gap:12px; padding:14px; margin-bottom:12px; background:#f8fafc; border:1px solid #e7ebf1; border-radius:8px; }.offer-fields { display:grid; grid-template-columns: 1.6fr 1.2fr 120px 100px; gap:10px; flex:1; }.offer-fields label { display:grid; gap:5px; color:#677b91; font-size:11px; }.offer-fields .el-input-number { width:100%; }.report-layout { display:grid; grid-template-columns:300px minmax(0,1fr); gap:24px; }.report-form { display:grid; gap:14px; align-content:start; }.report-form :deep(.el-upload-dragger) { padding:18px 10px; width:100%; }.upload-symbol { color:#009d91; font-size:42px; line-height:1; }.report-form small { display:block; color:#929eae; margin-top:6px; }.report-buttons { display:flex; gap:8px; }.report-buttons .el-button { flex:1; }.history-title { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }.history-title h3 { margin:0; font-size:17px; }.history-title p { margin:4px 0 0; color:#929eae; font-size:12px; }
 @media(max-width:800px) { .report-layout { grid-template-columns:1fr; }.offer-fields { grid-template-columns:1fr 1fr; } }
 </style>

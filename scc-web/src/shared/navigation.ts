@@ -16,6 +16,7 @@ export function roleCanOwnMenu(role: DemoRole, path: string) {
   if (path === "/orders/suggestions") return role === "admin" || role === "reviewer";
   if (path === "/orders/returns") return role === "admin" || role === "reviewer" || role === "finance" || role === "supplier";
   if (path.startsWith("/inventory/transfers")) return role === "admin" || role === "reviewer";
+  if (path.startsWith("/inventory/")) return role === "admin" || role === "reviewer";
   if (path === "/my/profile") return role === "supplier";
   if (path === "/accounts") return role === "admin" || role === "supplier";
   if (path === "/settings/roles" || path === "/settings/notices" || path === "/settings/announcements" || path === "/settings/home-popup") return role === "admin";
@@ -30,8 +31,26 @@ export interface NavItem {
   icon: string;
   description: string;
   roles: DemoRole[];
-  status?: "ready" | "planned";
+  status?: "ready" | "designing" | "planned";
 }
+
+export type MenuProgress = "developed" | "demo" | "designing" | "not-started";
+
+// 只收录公司工程中已有对应业务页面的入口；原型可操作不代表正式工程已开发。
+const developedPaths = new Set([
+  "/overview", "/suppliers", "/my/profile", "/reviews", "/qualifications",
+  "/brand-qualifications", "/brands", "/categories", "/accounts", "/settings/password"
+]);
+
+export function menuProgress(item: NavItem): MenuProgress {
+  if (developedPaths.has(item.path)) return "developed";
+  if (item.status === "designing") return "designing";
+  return item.status === "ready" ? "demo" : "not-started";
+}
+
+export const menuProgressLabels: Record<MenuProgress, string> = {
+  developed: "公司工程已开发", demo: "Demo 设计已完成", designing: "Demo 设计中", "not-started": "Demo 尚未设计"
+};
 
 export const navigation: NavItem[] = [
   { title: "工作台", path: "/overview", group: "工作台", icon: "House", description: "公告、通知和待办事项", roles: ["admin", "reviewer", "finance", "supplier", "supplier_finance"], status: "ready" },
@@ -51,6 +70,12 @@ export const navigation: NavItem[] = [
   { title: "发货与收货", path: "/orders/delivery", group: "订单管理", icon: "Van", description: "发货通知、分批验收与收货确认协同", roles: ["admin", "reviewer", "supplier"], status: "ready" },
   { title: "采购退货", path: "/orders/returns", group: "订单管理", icon: "Back", description: "PSI 退货审批出库，SCC 接收本企业退单", roles: ["admin", "reviewer", "finance", "supplier"], status: "ready" },
   { title: "订退单结算查询", path: "/orders/settlement", group: "订单管理", icon: "List", description: "追溯订单、发货、验收和对账关联", roles: ["admin", "reviewer", "finance", "supplier", "supplier_finance"], status: "ready" },
+  { title: "库存总账", path: "/inventory/ledger", group: "库存管理", icon: "Box", description: "按商品和仓库查看可用、锁定、现货及在途库存", roles: ["admin", "reviewer"], status: "ready" },
+  { title: "库存变动流水", path: "/inventory/movements", group: "库存管理", icon: "DataLine", description: "追溯调拨、盘点和调整的库存记账记录", roles: ["admin", "reviewer"], status: "ready" },
+  { title: "库存盘点", path: "/inventory/counts", group: "库存管理", icon: "Tickets", description: "全盘或抽盘、实盘录入、差异审核和调账", roles: ["admin", "reviewer"], status: "ready" },
+  { title: "库存调整", path: "/inventory/adjustments", group: "库存管理", icon: "EditPen", description: "申请单品库存修正，审核后记入库存总账", roles: ["admin", "reviewer"], status: "ready" },
+  { title: "报损管理", path: "/inventory/waste", group: "库存管理", icon: "DocumentChecked", description: "过期、破损报损申请与审批出库", roles: ["admin", "reviewer"], status: "ready" },
+  { title: "库存预警", path: "/inventory/alerts", group: "库存管理", icon: "Bell", description: "低库存、高库存阈值规则和触发记录", roles: ["admin", "reviewer"], status: "ready" },
   { title: "调拨单管理", path: "/inventory/transfers", group: "库存管理", icon: "Switch", description: "创建调拨申请、按跨店规则审批并跟踪全流程", roles: ["admin", "reviewer"], status: "ready" },
   { title: "调拨出库", path: "/inventory/transfers/outbound", group: "库存管理", icon: "Upload", description: "源仓确认批次出库并形成在途库存", roles: ["admin", "reviewer"], status: "ready" },
   { title: "调拨收货", path: "/inventory/transfers/inbound", group: "库存管理", icon: "Download", description: "目标仓登记实收、差异与处理结论", roles: ["admin", "reviewer"], status: "ready" },

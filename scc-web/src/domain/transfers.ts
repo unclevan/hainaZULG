@@ -1,6 +1,7 @@
 import { computed, ref, watch } from "vue";
 import { defineStore } from "pinia";
 import { inventoryPositions, type InventoryPosition } from "@/domain/catalogInsights";
+import { useProductStore } from "@/domain/products";
 
 export interface Warehouse { id: string; name: string; store: string; type: "门店仓" | "中心仓" }
 export const warehouses: Warehouse[] = [
@@ -19,12 +20,28 @@ export interface Transfer {
   varianceReason?: string; resolvedAt?: string; resolution?: string; lines: TransferLine[];
 }
 export interface Movement { id: string; transferId: string; warehouseId: string; productCode: string; productName: string; type: "调拨出" | "调拨入"; quantity: number; before: number; after: number; occurredAt: string; batch: string; actor: string }
-interface TransferData { transfers: Transfer[]; movements: Movement[] }
+export interface StockEntry { id: string; documentId: string; warehouseId: string; productCode: string; productName: string; type: "盘点调账" | "库存调整" | "报损出库"; quantity: number; before: number; after: number; occurredAt: string; batch: string; actor: string; reason: string }
+export type CountStatus = "待盘点" | "盘点中" | "待审核" | "已退回" | "已完成";
+export interface CountLine { productCode: string; productName: string; unit: string; systemQuantity: number; actualQuantity?: number; reason: string }
+export interface StockCount { id: string; warehouseId: string; type: "全盘" | "抽盘"; status: CountStatus; createdAt: string; createdBy: string; submittedAt?: string; reviewedAt?: string; reviewedBy?: string; reviewNote?: string; lines: CountLine[] }
+export interface StockAdjustment { id: string; warehouseId: string; productCode: string; productName: string; unit: string; delta: number; reason: string; status: "待审批" | "已通过" | "已驳回"; createdAt: string; createdBy: string; reviewedAt?: string; reviewedBy?: string; reviewNote?: string }
+export interface StockWaste { id: string; warehouseId: string; productCode: string; productName: string; unit: string; quantity: number; batch: string; reason: "过期" | "破损" | "其他"; explanation: string; status: "待审批" | "已通过" | "已驳回"; createdAt: string; createdBy: string; reviewedAt?: string; reviewedBy?: string; reviewNote?: string }
+export interface AlertRule { id: string; warehouseId: string; productCode: string; type: "低库存" | "高库存"; threshold: number; enabled: boolean }
+interface TransferData { transfers: Transfer[]; movements: Movement[]; stockEntries: StockEntry[]; counts: StockCount[]; adjustments: StockAdjustment[]; wastes: StockWaste[]; alertRules: AlertRule[] }
 const KEY = "haina-psi-transfers-v1";
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const stamp = () => new Date().toISOString().slice(0, 16).replace("T", " ");
 const number = () => `DB-${new Date().toISOString().slice(0, 7).replace("-", "")}-${Date.now().toString().slice(-6)}`;
 const initial: TransferData = {
+  stockEntries: [],
+  counts: [],
+  adjustments: [],
+  wastes: [],
+  alertRules: [
+    { id: "AL-001", warehouseId: "WH-ZJG", productCode: "1100500477", type: "低库存", threshold: 50, enabled: true },
+    { id: "AL-002", warehouseId: "WH-XX", productCode: "3900100044", type: "低库存", threshold: 10, enabled: true },
+    { id: "AL-003", warehouseId: "WH-CENTER", productCode: "0600100001", type: "高库存", threshold: 160, enabled: true }
+  ],
   transfers: [
     { id: "DB-202612-0004", sourceId: "WH-ZJG", targetId: "WH-YQ", reason: "玉泉门店临时补货", requestedBy: "紫金港仓管", createdAt: "2026-12-01 09:10", status: "待审批", approvalMode: "钉钉审批", lines: [{ productCode: "0600100001", productName: "青禾饮用水550ml", unit: "瓶", quantity: 20, sent: 0, received: 0, batch: "" }] },
     { id: "DB-202612-0003", sourceId: "WH-CENTER", targetId: "WH-XX", reason: "西溪门店周末备货", requestedBy: "总部仓管", createdAt: "2026-12-01 08:40", status: "已审批", approvalMode: "钉钉审批", approvalNo: "DD-202612-0083", approvedAt: "2026-12-01 08:55", lines: [{ productCode: "0600400002", productName: "山屿轻饮拿铁350ml", unit: "瓶", quantity: 12, sent: 0, received: 0, batch: "" }] },
@@ -46,7 +63,7 @@ const extraPositions: InventoryPosition[] = [
   { productCode: "0600100001", warehouseId: "WH-ZJG-B", store: "紫金港求是生活店", warehouse: "紫金港后场仓", available: 12, locked: 0, inTransit: 0, updatedAt: "2026-11-30 18:00" }
 ];
 function load(): TransferData {
-  try { const raw = localStorage.getItem(KEY); const parsed = raw && JSON.parse(raw) as TransferData; if (parsed && Array.isArray(parsed.transfers) && Array.isArray(parsed.movements)) return parsed; }
+  try { const raw = localStorage.getItem(KEY); const parsed = raw && JSON.parse(raw) as TransferData; if (parsed && Array.isArray(parsed.transfers) && Array.isArray(parsed.movements)) return { ...parsed, stockEntries: parsed.stockEntries || [], counts: parsed.counts || [], adjustments: parsed.adjustments || [], wastes: parsed.wastes || [], alertRules: parsed.alertRules || clone(initial.alertRules) }; }
   catch { /* use demonstration seed */ }
   return clone(initial);
 }
@@ -56,6 +73,11 @@ export const useTransferStore = defineStore("transfers", () => {
   if (typeof window !== "undefined") window.addEventListener("storage", event => { if (event.key === KEY && event.newValue) data.value = load(); });
   const transfers = computed(() => data.value.transfers);
   const movements = computed(() => data.value.movements);
+  const stockEntries = computed(() => data.value.stockEntries);
+  const counts = computed(() => data.value.counts);
+  const adjustments = computed(() => data.value.adjustments);
+  const wastes = computed(() => data.value.wastes);
+  const alertRules = computed(() => data.value.alertRules);
   const transfer = (id: string) => transfers.value.find(item => item.id === id);
   const warehouse = (id: string) => warehouses.find(item => item.id === id);
   const positions = computed<InventoryPosition[]>(() => {
@@ -72,6 +94,12 @@ export const useTransferStore = defineStore("transfers", () => {
       let pos = result.find(row => row.productCode === line.productCode && row.warehouseId === item.targetId);
       if (!pos) { const wh = warehouse(item.targetId)!; pos = { productCode: line.productCode, warehouseId: wh.id, store: wh.store, warehouse: wh.name, available: 0, locked: 0, inTransit: 0, updatedAt: item.outboundAt || item.createdAt }; result.push(pos); }
       pos.inTransit += pending;
+    }
+    for (const entry of stockEntries.value) {
+      let pos = result.find(item => item.productCode === entry.productCode && item.warehouseId === entry.warehouseId);
+      if (!pos) { const wh = warehouse(entry.warehouseId)!; pos = { productCode: entry.productCode, warehouseId: wh.id, store: wh.store, warehouse: wh.name, available: 0, locked: 0, inTransit: 0, updatedAt: entry.occurredAt }; result.push(pos); }
+      pos.available += entry.quantity;
+      if (entry.occurredAt > pos.updatedAt) pos.updatedAt = entry.occurredAt;
     }
     return result;
   });
@@ -115,5 +143,87 @@ export const useTransferStore = defineStore("transfers", () => {
     const item = transfer(id); if (!item || item.status !== "差异待处理" || !resolution.trim()) throw new Error("请填写差异处理结果");
     item.resolution = resolution.trim(); item.resolvedAt = stamp(); item.status = "已入库";
   }
-  return { transfers, movements, positions, transfer, warehouse, available, create, approve, outbound, receive, resolve };
+  function createCount(warehouseId: string, type: StockCount["type"], productCodes: string[], actor: string) {
+    if (!warehouse(warehouseId)) throw new Error("请选择盘点仓库");
+    const selected = positions.value.filter(item => item.warehouseId === warehouseId && (type === "全盘" || productCodes.includes(item.productCode)));
+    if (!selected.length || type === "抽盘" && selected.length !== new Set(productCodes).size) throw new Error("请选择该仓库中已有库存记录的商品");
+    if (counts.value.some(item => item.warehouseId === warehouseId && ["待盘点", "盘点中", "待审核", "已退回"].includes(item.status) && item.lines.some(line => selected.some(pos => pos.productCode === line.productCode)))) throw new Error("所选商品已有未完成的盘点单");
+    const products = useProductStore().products;
+    const item: StockCount = { id: `PD-${Date.now()}`, warehouseId, type, status: "待盘点", createdAt: stamp(), createdBy: actor, lines: selected.map(pos => { const product = products.find(row => row.code === pos.productCode); return { productCode: pos.productCode, productName: product?.name || pos.productCode, unit: product?.unit || "", systemQuantity: pos.available + pos.locked, reason: "" }; }) };
+    data.value.counts.unshift(item); return item;
+  }
+  function saveCount(id: string, lines: Pick<CountLine, "productCode" | "actualQuantity" | "reason">[]) {
+    const item = counts.value.find(row => row.id === id);
+    if (!item || !["待盘点", "盘点中", "已退回"].includes(item.status)) throw new Error("当前盘点单不可录入");
+    if (item.lines.some(line => { const input = lines.find(row => row.productCode === line.productCode); return !input || input.actualQuantity !== undefined && (!Number.isInteger(input.actualQuantity) || input.actualQuantity < 0); })) throw new Error("实盘数量须为非负整数");
+    for (const line of item.lines) {
+      const input = lines.find(row => row.productCode === line.productCode)!;
+      line.actualQuantity = input.actualQuantity; line.reason = input.reason.trim();
+    }
+    item.status = "盘点中";
+  }
+  function submitCount(id: string) {
+    const item = counts.value.find(row => row.id === id);
+    if (!item || item.status !== "盘点中") throw new Error("请先录入盘点结果");
+    if (item.lines.some(line => line.actualQuantity === undefined || line.actualQuantity !== line.systemQuantity && !line.reason)) throw new Error("请录完全部实盘数量，并填写差异原因");
+    item.status = "待审核"; item.submittedAt = stamp();
+  }
+  function reviewCount(id: string, approved: boolean, actor: string, note = "") {
+    const item = counts.value.find(row => row.id === id);
+    if (!item || item.status !== "待审核") throw new Error("只有待审核盘点单可处理");
+    if (!approved) { if (!note.trim()) throw new Error("退回时请填写原因"); item.status = "已退回"; item.reviewNote = note.trim(); item.reviewedAt = stamp(); item.reviewedBy = actor; return; }
+    for (const line of item.lines) {
+      const current = positions.value.find(pos => pos.warehouseId === item.warehouseId && pos.productCode === line.productCode);
+      if (!current || current.available + current.locked !== line.systemQuantity) throw new Error(`商品 ${line.productCode} 的账面库存已变化，请重新创建盘点单`);
+      if (current.available + (line.actualQuantity! - line.systemQuantity) < 0) throw new Error(`商品 ${line.productCode} 的差异将使可用库存为负，请先处理锁定库存`);
+    }
+    for (const line of item.lines) {
+      const delta = line.actualQuantity! - line.systemQuantity;
+      if (!delta) continue;
+      const before = available(item.warehouseId, line.productCode);
+      data.value.stockEntries.unshift({ id: `LOG-PD-${Date.now()}-${line.productCode}`, documentId: id, warehouseId: item.warehouseId, productCode: line.productCode, productName: line.productName, type: "盘点调账", quantity: delta, before, after: before + delta, occurredAt: stamp(), batch: "", actor, reason: line.reason });
+    }
+    item.status = "已完成"; item.reviewNote = note.trim(); item.reviewedAt = stamp(); item.reviewedBy = actor;
+  }
+  function createAdjustment(warehouseId: string, productCode: string, productName: string, unit: string, delta: number, reason: string, actor: string) {
+    if (!warehouse(warehouseId) || !positions.value.some(pos => pos.warehouseId === warehouseId && pos.productCode === productCode)) throw new Error("请选择有库存记录的仓库和商品");
+    if (!Number.isInteger(delta) || delta === 0 || !reason.trim()) throw new Error("请输入非零整数调整量及调整原因");
+    if (available(warehouseId, productCode) + delta < 0) throw new Error("调整后可用库存不能为负数");
+    const item: StockAdjustment = { id: `TZ-${Date.now()}`, warehouseId, productCode, productName, unit, delta, reason: reason.trim(), status: "待审批", createdAt: stamp(), createdBy: actor };
+    data.value.adjustments.unshift(item); return item;
+  }
+  function reviewAdjustment(id: string, approved: boolean, actor: string, note = "") {
+    const item = adjustments.value.find(row => row.id === id);
+    if (!item || item.status !== "待审批") throw new Error("只有待审批调整单可处理");
+    if (!approved) { if (!note.trim()) throw new Error("驳回时请填写原因"); item.status = "已驳回"; item.reviewNote = note.trim(); item.reviewedBy = actor; item.reviewedAt = stamp(); return; }
+    const before = available(item.warehouseId, item.productCode);
+    if (before + item.delta < 0) throw new Error("调整后可用库存不能为负数");
+    data.value.stockEntries.unshift({ id: `LOG-TZ-${Date.now()}`, documentId: id, warehouseId: item.warehouseId, productCode: item.productCode, productName: item.productName, type: "库存调整", quantity: item.delta, before, after: before + item.delta, occurredAt: stamp(), batch: "", actor, reason: item.reason });
+    item.status = "已通过"; item.reviewNote = note.trim(); item.reviewedBy = actor; item.reviewedAt = stamp();
+  }
+  function createWaste(warehouseId: string, productCode: string, productName: string, unit: string, quantity: number, batch: string, reason: StockWaste["reason"], explanation: string, actor: string) {
+    if (!warehouse(warehouseId) || !positions.value.some(pos => pos.warehouseId === warehouseId && pos.productCode === productCode)) throw new Error("请选择有库存记录的仓库与商品");
+    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > available(warehouseId, productCode)) throw new Error("报损数量须为正整数且不超过可用库存");
+    if (!batch.trim() || !explanation.trim()) throw new Error("请填写商品批次和报损说明");
+    const item: StockWaste = { id: `BS-${Date.now()}`, warehouseId, productCode, productName, unit, quantity, batch: batch.trim(), reason, explanation: explanation.trim(), status: "待审批", createdAt: stamp(), createdBy: actor };
+    data.value.wastes.unshift(item); return item;
+  }
+  function reviewWaste(id: string, approved: boolean, actor: string, note = "") {
+    const item = wastes.value.find(row => row.id === id);
+    if (!item || item.status !== "待审批") throw new Error("只有待审批报损单可处理");
+    if (!approved) { if (!note.trim()) throw new Error("驳回时请填写原因"); item.status = "已驳回"; item.reviewNote = note.trim(); item.reviewedBy = actor; item.reviewedAt = stamp(); return; }
+    const before = available(item.warehouseId, item.productCode);
+    if (item.quantity > before) throw new Error("当前可用库存不足，报损单需重新核实");
+    data.value.stockEntries.unshift({ id: `LOG-BS-${Date.now()}`, documentId: id, warehouseId: item.warehouseId, productCode: item.productCode, productName: item.productName, type: "报损出库", quantity: -item.quantity, before, after: before - item.quantity, occurredAt: stamp(), batch: item.batch, actor, reason: `${item.reason}：${item.explanation}` });
+    item.status = "已通过"; item.reviewNote = note.trim(); item.reviewedBy = actor; item.reviewedAt = stamp();
+  }
+  function saveAlertRule(warehouseId: string, productCode: string, type: AlertRule["type"], threshold: number) {
+    if (!warehouse(warehouseId) || !positions.value.some(pos => pos.warehouseId === warehouseId && pos.productCode === productCode)) throw new Error("请选择有库存记录的仓库与商品");
+    if (!Number.isInteger(threshold) || threshold < 0) throw new Error("阈值须为非负整数");
+    if (alertRules.value.some(row => row.warehouseId === warehouseId && row.productCode === productCode && row.type === type)) throw new Error("该仓库商品已配置相同类型的预警");
+    const item: AlertRule = { id: `AL-${Date.now()}`, warehouseId, productCode, type, threshold, enabled: true };
+    data.value.alertRules.unshift(item); return item;
+  }
+  function toggleAlertRule(id: string) { const item = alertRules.value.find(row => row.id === id); if (item) item.enabled = !item.enabled; }
+  return { transfers, movements, stockEntries, counts, adjustments, wastes, alertRules, positions, transfer, warehouse, available, create, approve, outbound, receive, resolve, createCount, saveCount, submitCount, reviewCount, createAdjustment, reviewAdjustment, createWaste, reviewWaste, saveAlertRule, toggleAlertRule };
 });

@@ -9,7 +9,7 @@ import SystemSettingsPanel from "@/shared/SystemSettingsPanel.vue";
 import { useAppearanceStore } from "@/shared/appearance";
 import { useTabsStore } from "@/shared/tabs";
 import type { DemoRole } from "@/domain/types";
-import { navigation, navigationGroups, roleLabels, isSupplierRole } from "@/shared/navigation";
+import { navigation, navigationGroups, roleLabels, isSupplierRole, menuProgress, menuProgressLabels } from "@/shared/navigation";
 import { useAccessStore } from "@/shared/access";
 import { portal, portalName, roleBelongsToPortal } from "@/shared/portal";
 
@@ -69,11 +69,15 @@ function handleAccountCommand(command: DemoRole | "login") {
         <div v-if="!collapsed" class="brand-copy"><strong>海纳</strong><span>{{ portalName }}</span></div>
       </div>
       <div v-if="!collapsed" class="sidebar-caption">{{ portal === 'psi' ? 'PURCHASING · SALES · INVENTORY' : 'SUPPLY CHAIN COLLABORATION' }}</div>
+      <div v-if="!collapsed" class="menu-progress-legend" aria-label="菜单设计进度">
+        <span v-for="progress in (['developed', 'demo', 'designing', 'not-started'] as const)" :key="progress"><i class="menu-progress-dot" :class="`progress-${progress}`" aria-hidden="true"></i>{{ menuProgressLabels[progress] }}</span>
+      </div>
       <nav class="side-nav-scroll" aria-label="主导航">
         <section v-for="group in visibleGroups" :key="group.title" class="nav-group">
           <div v-if="!collapsed" class="nav-section-label">{{ group.title }}</div>
           <div class="side-nav">
-            <router-link v-for="item in group.items" :key="item.path" :to="item.path" class="nav-item" :class="{ active: activePath === item.path }" :title="collapsed ? item.title : undefined" @click="mobileOpen = false">
+            <router-link v-for="item in group.items" :key="item.path" :to="item.path" class="nav-item" :class="{ active: activePath === item.path }" :title="`${item.title} · ${menuProgressLabels[menuProgress(item)]}`" @click="mobileOpen = false">
+              <i class="menu-progress-dot" :class="`progress-${menuProgress(item)}`" aria-hidden="true"></i>
               <el-icon><component :is="iconFor(item.icon)" /></el-icon><span v-if="!collapsed">{{ item.title }}</span>
               <span v-if="!collapsed && item.path === '/reviews' && store.pendingCount" class="nav-count">{{ store.pendingCount }}</span>
             </router-link>

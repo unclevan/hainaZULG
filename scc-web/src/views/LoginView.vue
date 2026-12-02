@@ -50,6 +50,7 @@ async function enter() {
       <label class="login-label">密码</label>
       <el-input v-model="password" size="large" :prefix-icon="Lock" type="password" show-password placeholder="请输入密码" @keyup.enter="enter" />
       <el-button type="primary" size="large" class="login-submit" @click="enter">登录</el-button>
+      <p class="login-note">演示账号已预填：{{ accountForRole[defaultRole] }} / Haina2027，直接点击“登录”即可体验。</p>
     </div></div>
   </div>
 </template>

@@ -5,6 +5,7 @@ import { useDemoStore } from "@/domain/store";
 import { businessDate, relationLabel, scopeLabel, useBrandStore, type BrandQualification, type BrandQualificationInput, type Evidence } from "@/domain/brands";
 import { downloadEvidence, removeEvidence, saveEvidence } from "@/domain/brandEvidence";
 import { useCategoryStore, type Category } from "@/domain/categories";
+import { clearDraft, readDraft, writeDraft } from "@/domain/drafts";
 
 const props = defineProps<{ mode: "supplier" | "review" | "profile"; supplierId?: string }>();
 const demo = useDemoStore();
@@ -20,6 +21,11 @@ const detailOpen = ref(false);
 const note = ref("");
 const requestOpen = ref(false);
 const requestForm = reactive({ name: "", note: "" });
+const brandRequestDraftKey = () => `haina-draft-scc-brand-${props.supplierId || "unknown"}`;
+let resettingBrandRequestDraft = false;
+function openBrandRequest() { Object.assign(requestForm, readDraft<typeof requestForm>(brandRequestDraftKey()) || { name: "", note: "" }); requestOpen.value = true; }
+function clearBrandRequestDraft() { clearDraft(brandRequestDraftKey()); resettingBrandRequestDraft = true; Object.assign(requestForm, { name: "", note: "" }); resettingBrandRequestDraft = false; }
+watch(requestForm, () => { if (requestOpen.value && !resettingBrandRequestDraft) writeDraft(brandRequestDraftKey(), requestForm); }, { deep: true, flush: "sync" });
 const files = ref<File[]>([]);
 const fileInput = ref<HTMLInputElement>();
 
@@ -149,6 +155,7 @@ function submitRequest() {
   try {
     store.submitRequest(props.supplierId, requestForm.name, requestForm.note);
     requestOpen.value = false;
+    clearDraft(brandRequestDraftKey());
     Object.assign(requestForm, { name: "", note: "" });
     ElMessage.success("品牌申请已提交");
   } catch (error) { ElMessage.warning((error as Error).message); }
@@ -166,7 +173,7 @@ async function download(item: Evidence) {
       <div v-if="mode === 'supplier'" class="surface-header">
         <div><h2>本企业品牌资质</h2><p v-if="dueCount">{{ dueCount }} 项资质临期或已到期</p></div>
         <div class="brand-actions">
-          <el-button @click="requestOpen = true">申请新品牌</el-button>
+          <el-button @click="openBrandRequest">申请新品牌</el-button>
           <el-button type="primary" @click="edit()">提交品牌资质</el-button>
         </div>
       </div>
@@ -201,13 +208,14 @@ async function download(item: Evidence) {
       </el-table>
     </section>
 
-    <el-dialog v-if="mode === 'supplier'" v-model="requestOpen" title="申请新品牌" width="min(500px, 94vw)">
+    <el-drawer v-if="mode === 'supplier'" v-model="requestOpen" title="申请新品牌" size="min(500px, 100vw)">
+      <div class="info-note" style="margin-bottom:16px">填写内容自动保存为本地草稿；关闭或刷新后可继续。成功提交后清除草稿。</div>
       <el-form label-position="top">
         <el-form-item label="品牌名称" required><el-input v-model="requestForm.name" maxlength="80" /></el-form-item>
         <el-form-item label="申请说明"><el-input v-model="requestForm.note" type="textarea" maxlength="300" /></el-form-item>
       </el-form>
-      <template #footer><el-button @click="requestOpen = false">取消</el-button><el-button type="primary" @click="submitRequest">提交申请</el-button></template>
-    </el-dialog>
+      <template #footer><div class="draft-drawer-footer"><el-button @click="clearBrandRequestDraft">清空草稿</el-button><el-button type="primary" @click="submitRequest">提交申请</el-button></div></template>
+    </el-drawer>
 
     <el-dialog v-if="mode === 'supplier'" v-model="open" :title="source ? (source.status === 'returned' ? '补正品牌资质' : '续期品牌资质') : '提交品牌资质'" width="min(690px, 94vw)" :close-on-click-modal="false">
       <el-alert v-if="source?.status === 'returned'" :title="source.reviewNote" type="warning" :closable="false" show-icon />

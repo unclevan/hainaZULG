@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import PageHeading from "@/shared/PageHeading.vue";
 import { useDemoStore } from "@/domain/store";
 import { useBrandStore, type Brand, type BrandRequest } from "@/domain/brands";
+import { clearDraft, readDraft, writeDraft } from "@/domain/drafts";
 
 const store = useBrandStore();
 const demo = useDemoStore();
@@ -12,6 +13,8 @@ const keyword = ref("");
 const dialog = ref(false);
 const selectedId = ref("");
 const form = reactive({ name: "", alias: "", parentId: "", active: true });
+const brandDraftKey = () => `haina-draft-psi-brand-${selectedId.value || "new"}`;
+let resettingBrandDraft = false;
 const requestDialog = ref(false);
 const selectedRequest = ref<BrandRequest>();
 const action = ref<"create" | "link" | "return">("create");
@@ -24,11 +27,19 @@ const childCount = (id: string) => store.data.brands.filter(item => item.parentI
 
 function edit(brand?: Brand) {
   selectedId.value = brand?.id || "";
-  Object.assign(form, brand
+  Object.assign(form, readDraft<typeof form>(brandDraftKey()) || (brand
     ? { name: brand.name, alias: brand.alias, parentId: brand.parentId, active: brand.active }
-    : { name: "", alias: "", parentId: "", active: true });
+    : { name: "", alias: "", parentId: "", active: true }));
   dialog.value = true;
 }
+function clearBrandDraft() {
+  clearDraft(brandDraftKey());
+  resettingBrandDraft = true;
+  const brand = store.data.brands.find(item => item.id === selectedId.value);
+  Object.assign(form, brand ? { name: brand.name, alias: brand.alias, parentId: brand.parentId, active: brand.active } : { name: "", alias: "", parentId: "", active: true });
+  resettingBrandDraft = false;
+}
+watch(form, () => { if (dialog.value && !resettingBrandDraft) writeDraft(brandDraftKey(), form); }, { deep: true, flush: "sync" });
 
 async function save() {
   const current = store.data.brands.find(brand => brand.id === selectedId.value);
@@ -40,6 +51,7 @@ async function save() {
   try {
     store.saveBrand({ ...form }, selectedId.value);
     dialog.value = false;
+    clearDraft(brandDraftKey());
     ElMessage.success("品牌档案已保存");
   } catch (error) { ElMessage.warning((error as Error).message); }
 }
@@ -92,7 +104,8 @@ function reviewRequest() {
         </el-tab-pane>
       </el-tabs>
     </section>
-    <el-dialog v-model="dialog" :title="selectedId ? '编辑品牌' : '新增品牌'" width="min(520px, 94vw)">
+    <el-drawer v-model="dialog" :title="selectedId ? '编辑品牌' : '新增品牌'" size="min(520px, 100vw)">
+      <div class="info-note" style="margin-bottom:16px">填写内容自动保存为本地草稿；关闭或刷新后可继续。成功保存后清除草稿。</div>
       <el-form label-position="top" @submit.prevent="save">
         <el-form-item label="品牌名称" required><el-input v-model="form.name" maxlength="100" /></el-form-item>
         <el-form-item label="别名"><el-input v-model="form.alias" maxlength="100" /></el-form-item>
@@ -101,8 +114,8 @@ function reviewRequest() {
         </el-select></el-form-item>
         <el-form-item label="启用状态"><el-switch v-model="form.active" /></el-form-item>
       </el-form>
-      <template #footer><el-button @click="dialog = false">取消</el-button><el-button type="primary" @click="save">保存</el-button></template>
-    </el-dialog>
+      <template #footer><div class="draft-drawer-footer"><el-button @click="clearBrandDraft">清空草稿</el-button><el-button type="primary" @click="save">保存</el-button></div></template>
+    </el-drawer>
     <el-dialog v-model="requestDialog" title="处理新品牌申请" width="min(520px, 94vw)">
       <el-form v-if="selectedRequest" label-position="top">
         <el-form-item label="申请品牌">{{ selectedRequest.name }}</el-form-item>

@@ -33,6 +33,12 @@ const router = createRouter({
         { path: "orders/delivery", component: () => import("@/views/DeliveryView.vue"), meta: { title: "发货与收货" } },
         { path: "orders/returns", component: () => import("@/views/PurchaseReturnsView.vue"), meta: { title: "采购退货" } },
         { path: "orders/settlement", component: () => import("@/views/OrderSettlementView.vue"), meta: { title: "订退单结算查询" } },
+        { path: "inventory/ledger", component: () => import("@/views/InventoryLedgerView.vue"), meta: { title: "库存总账" } },
+        { path: "inventory/movements", component: () => import("@/views/InventoryMovementView.vue"), meta: { title: "库存变动流水" } },
+        { path: "inventory/counts", component: () => import("@/views/InventoryCountView.vue"), meta: { title: "库存盘点" } },
+        { path: "inventory/adjustments", component: () => import("@/views/InventoryAdjustmentView.vue"), meta: { title: "库存调整" } },
+        { path: "inventory/waste", component: () => import("@/views/InventoryWasteView.vue"), meta: { title: "报损管理" } },
+        { path: "inventory/alerts", component: () => import("@/views/InventoryAlertsView.vue"), meta: { title: "库存预警" } },
         { path: "inventory/transfers", component: () => import("@/views/TransferWorkflowView.vue"), meta: { title: "调拨单管理" } },
         { path: "inventory/transfers/outbound", component: () => import("@/views/TransferWorkflowView.vue"), meta: { title: "调拨出库" } },
         { path: "inventory/transfers/inbound", component: () => import("@/views/TransferWorkflowView.vue"), meta: { title: "调拨收货" } },
@@ -40,7 +46,7 @@ const router = createRouter({
         { path: "finance/statements", component: () => import("@/views/StatementsView.vue"), meta: { title: "对账单查询" } },
         { path: "settings/roles", component: () => import("@/views/RolePermissionsView.vue"), meta: { title: "角色与菜单权限" } },
         { path: "settings/password", component: () => import("@/views/PasswordView.vue"), meta: { title: "修改密码" } },
-        ...navigation.filter(item => item.status === "planned").map(item => ({ path: item.path.slice(1), component: () => import("@/views/PlannedView.vue"), meta: { title: item.title } }))
+        ...navigation.filter(item => item.status === "planned" || item.status === "designing").map(item => ({ path: item.path.slice(1), component: () => import("@/views/PlannedView.vue"), meta: { title: item.title } }))
       ]
     },
     { path: "/:pathMatch(.*)*", redirect: "/overview" }
