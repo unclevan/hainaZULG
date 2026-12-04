@@ -21,11 +21,14 @@ const paged = computed(() => visible.value.slice((currentPage.value - 1) * 10, c
 watch([keyword, supplierFilter], () => { currentPage.value = 1; });
 const totals = computed(() => ({ all: visible.value.length, expiring: visible.value.filter(q => q.status === "expiring").length, expired: visible.value.filter(q => q.status === "expired").length }));
 function onFileChange(file: UploadFile) { selectedFile.value = file.raw || null; }
-function addQualification() {
+async function addQualification() {
   if (!uploadForm.number.trim() || !uploadForm.validUntil || !selectedFile.value) { ElMessage.warning("请填写证照编号、有效期并选择文件"); return; }
+  if (selectedFile.value.size > 2 * 1024 * 1024) { ElMessage.warning("演示附件请使用 2 MB 以内的文件"); return; }
   const target = store.role === "supplier" ? store.activeSupplierId : supplierFilter.value || store.suppliers[0].id;
   if (store.getSupplier(target)?.submissionStatus === "pending") { ElMessage.warning("资料待审核期间不可新增证照"); return; }
-  store.addQualification(target, { type: uploadForm.type, number: uploadForm.number.trim(), validUntil: uploadForm.validUntil, fileName: selectedFile.value.name });
+  const file = selectedFile.value;
+  const fileData = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
+  store.addQualification(target, { type: uploadForm.type, number: uploadForm.number.trim(), validUntil: uploadForm.validUntil, fileName: file.name, fileData });
   uploadOpen.value = false;
   selectedFile.value = null;
   Object.assign(uploadForm, { type: "营业执照", number: "", validUntil: "" });

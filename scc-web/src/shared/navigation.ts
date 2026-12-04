@@ -17,7 +17,7 @@ export function roleCanOwnMenu(role: DemoRole, path: string) {
   if (path === "/orders/returns") return role === "admin" || role === "reviewer" || role === "finance" || role === "supplier";
   if (path.startsWith("/inventory/transfers")) return role === "admin" || role === "reviewer";
   if (path.startsWith("/inventory/")) return role === "admin" || role === "reviewer";
-  if (path === "/my/profile") return role === "supplier";
+  if (path === "/my/profile" || path === "/my/contacts") return role === "supplier";
   if (path === "/accounts") return role === "admin" || role === "supplier";
   if (path === "/settings/roles" || path === "/settings/notices" || path === "/settings/announcements" || path === "/settings/home-popup") return role === "admin";
   if (path === "/suppliers" || path === "/reviews") return !isSupplierRole(role);
@@ -38,7 +38,7 @@ export type MenuProgress = "developed" | "demo" | "designing" | "not-started";
 
 // 只收录公司工程中已有对应业务页面的入口；原型可操作不代表正式工程已开发。
 const developedPaths = new Set([
-  "/overview", "/suppliers", "/my/profile", "/reviews", "/qualifications",
+  "/overview", "/suppliers", "/my/profile", "/my/contacts", "/reviews", "/qualifications",
   "/brand-qualifications", "/brands", "/categories", "/accounts", "/settings/password"
 ]);
 
@@ -55,8 +55,9 @@ export const menuProgressLabels: Record<MenuProgress, string> = {
 export const navigation: NavItem[] = [
   { title: "工作台", path: "/overview", group: "工作台", icon: "House", description: "公告、通知和待办事项", roles: ["admin", "reviewer", "finance", "supplier", "supplier_finance"], status: "ready" },
   { title: "供应商名录", path: "/suppliers", group: "供应商管理", icon: "Briefcase", description: "业主侧查询和开通供应商", roles: ["admin", "reviewer"], status: "ready" },
-  { title: "年度资料更新", path: "/my/profile", group: "供应商管理", icon: "Document", description: "本供应商企业资料与联系人", roles: ["supplier"], status: "ready" },
-  { title: "资料审核", path: "/reviews", group: "供应商管理", icon: "DocumentChecked", description: "业主侧审核年度资料", roles: ["admin", "reviewer"], status: "ready" },
+  { title: "我的资料", path: "/my/profile", group: "供应商管理", icon: "Document", description: "查看并更新本企业资料", roles: ["supplier"], status: "ready" },
+  { title: "联系人", path: "/my/contacts", group: "供应商管理", icon: "User", description: "维护本企业业务联系人", roles: ["supplier"], status: "ready" },
+  { title: "资料审核", path: "/reviews", group: "供应商管理", icon: "DocumentChecked", description: "业主侧审核供应商资料", roles: ["admin", "reviewer"], status: "ready" },
   { title: "资质证照", path: "/qualifications", group: "供应商管理", icon: "Files", description: "企业资质上传、查询和到期提醒", roles: ["admin", "reviewer", "supplier"], status: "ready" },
   { title: "品牌资质", path: "/brand-qualifications", group: "供应商管理", icon: "Medal", description: "提交和维护本企业的品牌权属及供货授权", roles: ["supplier"], status: "ready" },
   { title: "品牌档案", path: "/brands", group: "商品管理", icon: "Collection", description: "维护品牌档案和处理新品牌申请", roles: ["admin", "reviewer"], status: "ready" },

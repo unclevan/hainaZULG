@@ -17,7 +17,19 @@ const makeId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toSt
 function loadData(): DemoData {
   try {
     const raw = localStorage.getItem(DATA_KEY);
-    return raw ? JSON.parse(raw) as DemoData : clone(seedData);
+    if (!raw) return clone(seedData);
+    const saved = JSON.parse(raw) as DemoData;
+    for (const supplier of saved.suppliers) {
+      const category = supplier.category as string;
+      supplier.category = category === "百货" || category === "非食品" ? "非食品" : "食品";
+      supplier.registerPostalCode ??= supplier.postalCode;
+      supplier.reviewNote = supplier.reviewNote.replace(/2027 年度/g, "").replace(/年度/g, "");
+    }
+    for (const activity of saved.activities) {
+      activity.title = activity.title.replace(/年度/g, "");
+      activity.detail = activity.detail.replace(/2027 年度/g, "").replace(/年度/g, "");
+    }
+    return saved;
   } catch { return clone(seedData); }
 }
 
@@ -55,7 +67,7 @@ export const useDemoStore = defineStore("demo", () => {
     supplier.completion = 100;
     supplier.lastUpdated = today();
     supplier.reviewNote = "";
-    data.value.activities.unshift({ id: makeId("activity"), supplierId: id, title: "年度资料待审核", detail: `${supplier.name} 提交了 2027 年度资料`, date: today(), kind: "warning" });
+    data.value.activities.unshift({ id: makeId("activity"), supplierId: id, title: "资料待审核", detail: `${supplier.name} 提交了企业资料`, date: today(), kind: "warning" });
   }
   function reviewSupplier(id: string, approved: boolean, note: string) {
     const supplier = getSupplier(id);
@@ -63,7 +75,7 @@ export const useDemoStore = defineStore("demo", () => {
     supplier.submissionStatus = approved ? "approved" : "returned";
     supplier.reviewNote = note;
     supplier.lastUpdated = today();
-    data.value.activities.unshift({ id: makeId("activity"), supplierId: id, title: approved ? "年度资料已通过" : "资料已退回补正", detail: `${supplier.name}：${note}`, date: today(), kind: approved ? "success" : "info" });
+    data.value.activities.unshift({ id: makeId("activity"), supplierId: id, title: approved ? "资料已通过" : "资料已退回补正", detail: `${supplier.name}：${note}`, date: today(), kind: approved ? "success" : "info" });
   }
   function addContact(id: string, contact: Omit<Contact, "id">) {
     const supplier = getSupplier(id);
@@ -99,7 +111,7 @@ export const useDemoStore = defineStore("demo", () => {
   function addSupplier(input: Pick<Supplier, "name" | "category" | "creditCode" | "phone"> & { supplierRoles?: string[] }) {
     const supplier: Supplier = {
       id: makeId("supplier"), code: nextSupplierCode(), name: input.name, category: input.category, supplierRoles: input.supplierRoles || [], mainAccountOpened: false,
-      creditCode: input.creditCode, legalPerson: "", phone: input.phone, email: "", postalCode: "",
+      creditCode: input.creditCode, legalPerson: "", phone: input.phone, email: "", postalCode: "", registerPostalCode: "",
       registeredAddress: "", businessAddress: "", bankName: "", bankAccount: "", status: "active",
       submissionStatus: "not_started", completion: 15, lastUpdated: today(), reviewNote: "", contacts: [], qualifications: []
     };

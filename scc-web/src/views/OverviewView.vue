@@ -17,41 +17,40 @@ const isFinance = computed(() => store.role === "finance" || store.role === "sup
 const financeLinks = navigation.filter(item => item.group === "财务管理");
 const greeting = computed(() => isSupplier.value ? store.activeSupplier?.name || "供应商" : store.role === "reviewer" ? "采购审核团队" : store.role === "finance" ? "业主财务团队" : "业主管理团队");
 const summary = computed(() => isSupplier.value ? [
-  { label: "资料完整度", value: store.activeSupplier?.completion || 0, unit: "%", icon: OfficeBuilding, color: "blue", detail: "2027 年度资料" },
+  { label: "资料完整度", value: store.activeSupplier?.completion || 0, unit: "%", icon: OfficeBuilding, color: "blue", detail: "" },
   { label: "业务联系人", value: store.activeSupplier?.contacts.length || 0, unit: "位", icon: Clock, color: "amber", detail: "本企业联系人" },
   { label: "资质证照", value: store.activeSupplier?.qualifications.length || 0, unit: "项", icon: Files, color: "green", detail: "已登记证照" },
   { label: "证照提醒", value: store.activeSupplier?.qualifications.filter(q => q.status === "expiring" || q.status === "expired").length || 0, unit: "项", icon: Warning, color: "red", detail: "临期或过期" }
 ] : [
   { label: "合作供应商", value: store.suppliers.length, unit: "家", icon: OfficeBuilding, color: "blue", detail: "已纳入平台名录" },
-  { label: "待审核资料", value: store.pendingCount, unit: "份", icon: Clock, color: "amber", detail: "2027 年度更新" },
+  { label: "待审核资料", value: store.pendingCount, unit: "份", icon: Clock, color: "amber", detail: "" },
   { label: "证照提醒", value: store.expiringCount, unit: "项", icon: Warning, color: "red", detail: "临期或需补传" },
-  { label: "已完成审核", value: store.suppliers.filter(s => s.submissionStatus === "approved").length, unit: "家", icon: CircleCheck, color: "green", detail: "本轮资料更新" }
+  { label: "已完成审核", value: store.suppliers.filter(s => s.submissionStatus === "approved").length, unit: "家", icon: CircleCheck, color: "green", detail: "" }
 ]);
-const progress = computed(() => store.suppliers.filter(s => s.submissionStatus === "approved" || s.submissionStatus === "pending").length);
 const todo = computed(() => isSupplier.value ? [store.activeSupplier].filter(Boolean) : store.suppliers.filter(s => s.submissionStatus === "pending" || s.submissionStatus === "returned").slice(0, 4));
 const activities = computed(() => isSupplier.value ? store.data.activities.filter(a => a.supplierId === store.activeSupplierId).slice(0, 4) : store.data.activities.slice(0, 4));
 </script>
 
 <template>
   <div>
-    <PageHeading eyebrow="WORKSPACE / 工作台" title="工作台" :description="`你好，${greeting}。${isFinance ? '这里展示财务协同的功能入口。' : '这里汇总了本年度供应商资料更新进度。'}`">
-      <el-button @click="router.push(isFinance ? '/finance/statements' : isSupplier ? '/my/profile' : '/suppliers')">{{ isFinance ? "查看对账单" : isSupplier ? "查看我的资料" : "查看供应商名录" }} <el-icon class="el-icon--right"><ArrowRight /></el-icon></el-button>
+    <PageHeading eyebrow="WORKSPACE / 工作台" title="工作台" :description="'你好，' + greeting + '。'">
+      <el-button v-if="!isSupplier" @click="router.push(isFinance ? '/finance/statements' : '/suppliers')">{{ isFinance ? "查看对账单" : "查看供应商名录" }} <el-icon class="el-icon--right"><ArrowRight /></el-icon></el-button>
     </PageHeading>
 
     <section v-if="isFinance" class="surface finance-home"><div class="finance-home-heading"><span>FINANCE / 财务协同</span><h2>对账、发票与付款</h2><p>这些页面目前展示菜单结构和角色权限，业务数据与操作将在后续接入。</p></div><div class="finance-links"><button v-for="item in financeLinks" :key="item.path" @click="router.push(item.path)"><strong>{{ item.title }}</strong><small>{{ item.description }}</small><el-icon><ArrowRight /></el-icon></button></div></section>
     <template v-else><section class="hero-banner">
-      <div class="hero-text"><img v-if="isSupplier" class="hero-logo" :src="portalLogo" alt="海纳 SCC" /><template v-else><div class="hero-tag">2027 年度供应商资料更新</div><h2>新一年度，从准确的供应商资料开始</h2><p>统一收集企业信息、联系人与证照，审核留痕，为后续供应链协同做好准备。</p><el-button type="primary" class="hero-button" @click="router.push('/reviews')">处理审核待办 <el-icon class="el-icon--right"><ArrowRight /></el-icon></el-button></template></div>
-      <div class="hero-art"><div class="hero-ring ring-outer"></div><div class="hero-ring ring-inner"></div><div class="hero-stat"><span>{{ isSupplier ? '我的资料完整度' : '年度更新进度' }}</span><strong>{{ isSupplier ? store.activeSupplier?.completion : progress }}<small>{{ isSupplier ? '%' : ` / ${store.suppliers.length}` }}</small></strong><em>{{ isSupplier ? '2027 年度资料' : '供应商已提交或通过' }}</em></div></div>
+      <div class="hero-text"><img v-if="isSupplier" class="hero-logo" :src="portalLogo" alt="海纳 SCC" /><template v-else><div class="hero-tag">供应商资料管理</div><h2>及时更新供应商资料</h2><p>查看企业信息、联系人与证照，跟进资料审核。</p><el-button type="primary" class="hero-button" @click="router.push('/reviews')">处理审核待办 <el-icon class="el-icon--right"><ArrowRight /></el-icon></el-button></template></div>
+      <div v-if="isSupplier" class="hero-art"><div class="hero-ring ring-outer"></div><div class="hero-ring ring-inner"></div><div class="hero-stat"><span>我的资料完整度</span><strong>{{ store.activeSupplier?.completion }}<small>%</small></strong></div></div>
     </section>
 
-    <div class="summary-cards"><div v-for="card in summary" :key="card.label" class="summary-card surface"><div class="metric-icon" :class="card.color"><el-icon><component :is="card.icon" /></el-icon></div><div class="metric-body"><span>{{ card.label }}</span><div><strong>{{ card.value }}</strong><small>{{ card.unit }}</small></div><p>{{ card.detail }}</p></div></div></div>
+    <div class="summary-cards"><div v-for="card in summary" :key="card.label" class="summary-card surface"><div class="metric-icon" :class="card.color"><el-icon><component :is="card.icon" /></el-icon></div><div class="metric-body"><span>{{ card.label }}</span><div><strong>{{ card.value }}</strong><small>{{ card.unit }}</small></div><p v-if="card.detail">{{ card.detail }}</p></div></div></div>
 
     <div class="grid-two lower-grid">
-      <section class="surface"><div class="surface-header"><div><h2>{{ isSupplier ? "我的年度资料" : "近期审核事项" }}</h2><p>{{ isSupplier ? "查看本企业当前填报状态" : "优先关注待审核与退回补正事项" }}</p></div><el-button link type="primary" @click="router.push(isSupplier ? '/my/profile' : '/reviews')">查看全部 <el-icon><ArrowRight /></el-icon></el-button></div><div class="todo-list">
+      <section class="surface"><div class="surface-header"><div><h2>{{ isSupplier ? "我的资料" : "近期审核事项" }}</h2></div><el-button link type="primary" @click="router.push(isSupplier ? '/my/profile' : '/reviews')">查看全部 <el-icon><ArrowRight /></el-icon></el-button></div><div class="todo-list">
         <div v-for="item in todo" :key="item?.id" class="todo-row" @click="router.push(isSupplier ? '/my/profile' : `/suppliers/${item?.id}`)"><div class="todo-avatar">{{ item?.name.slice(0, 1) }}</div><div class="todo-main"><strong>{{ item?.name }}</strong><span>供应商编码 {{ item?.code }} · 更新于 {{ item?.lastUpdated }}</span></div><StatusPill :value="item?.submissionStatus || ''" /><el-icon class="row-arrow"><ArrowRight /></el-icon></div>
         <div v-if="!todo.length" class="empty-line">暂无待处理事项，所有提交都已完成审核。</div>
       </div></section>
-      <section class="surface"><div class="surface-header"><div><h2>最新动态</h2><p>资料更新与审核记录</p></div><el-icon class="history-icon"><Files /></el-icon></div><div class="activity-list"><div v-for="activity in activities" :key="activity.id" class="activity-row"><span class="activity-dot" :class="activity.kind"></span><div><strong>{{ activity.title }}</strong><p>{{ activity.detail }}</p><small>{{ activity.date }}</small></div></div><div v-if="!activities.length" class="empty-line">暂无动态记录。</div></div></section>
+      <section class="surface"><div class="surface-header"><div><h2>最新动态</h2></div><el-icon class="history-icon"><Files /></el-icon></div><div class="activity-list"><div v-for="activity in activities" :key="activity.id" class="activity-row"><span class="activity-dot" :class="activity.kind"></span><div><strong>{{ activity.title }}</strong><p>{{ activity.detail }}</p><small>{{ activity.date }}</small></div></div><div v-if="!activities.length" class="empty-line">暂无动态记录。</div></div></section>
     </div></template>
   </div>
 </template>

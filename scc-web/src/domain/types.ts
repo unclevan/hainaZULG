@@ -19,6 +19,7 @@ export interface Qualification {
   validUntil: string;
   uploadedAt: string;
   fileName: string;
+  fileData?: string;
   status: QualificationStatus;
 }
 
@@ -26,7 +27,7 @@ export interface Supplier {
   id: string;
   code: string;
   name: string;
-  category: "食品经销" | "食品生产" | "百货" | "综合";
+  category: "食品" | "非食品";
   supplierRoles?: string[];
   mainAccountOpened?: boolean;
   creditCode: string;
@@ -34,8 +35,15 @@ export interface Supplier {
   phone: string;
   email: string;
   postalCode: string;
+  registerPostalCode?: string;
   registeredAddress: string;
   businessAddress: string;
+  registeredCapital?: number | null;
+  employeeCount?: number | null;
+  warehouseArea?: number | null;
+  warehouseCapacity?: number | null;
+  logisticsVehicleCount?: number | null;
+  representativeCustomers?: string;
   bankName: string;
   bankAccount: string;
   status: "active" | "inactive";
